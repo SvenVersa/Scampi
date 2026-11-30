@@ -506,8 +506,9 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
   .strip{grid-template-columns:1fr 1fr}
 }
 @media print{
-  nav#nav,.no-print,#toasts,.buddy,.chat,.topbar{display:none!important}
-  body{background:#fff;color:#000}
+  nav#nav,.no-print,#toasts,.buddy,.chat,.topbar,#scene,#buddy,#ytDock{display:none!important}
+  html,body{background:#fff!important;color:#000}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{margin:0;padding:0;max-width:none}
   .card{border:0;box-shadow:none;padding:0;background:none}
   .tt{min-width:0}

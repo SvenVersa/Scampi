@@ -29,7 +29,8 @@ function generatePlan(now = new Date()) {
     for (const [s, e] of busy) { if (s > cur) gaps.push([cur, Math.min(s, we)]); cur = Math.max(cur, e); if (cur >= we) break; }
     if (cur < we) gaps.push([cur, we]);
     // Fill the gaps, most urgent deadline first, without going over the daily limit
-    let used = 0; const capMin = st.maxDaily * 60;
+    // Study you've already done today counts toward the daily limit.
+    let used = d === 0 ? Math.round(sum(S.sessions.filter(s => s.date === ds), 'minutes')) : 0; const capMin = st.maxDaily * 60;
     for (const [gs, ge] of gaps) {
       let t = gs;
       while (ge - t >= MIN_BLOCK && capMin - used >= MIN_BLOCK) {
@@ -39,7 +40,7 @@ function generatePlan(now = new Date()) {
         let pick = cands[0];
         const last = blocks[blocks.length - 1]; // variety: avoid the same task twice in a row if another is equally urgent
         if (last && last.date === ds && last.taskId === pick.id && cands[1] && cands[1].dl === pick.dl && cands[1].pr === pick.pr) pick = cands[1];
-        const len = Math.min(st.block, ge - t, capMin - used, Math.max(pick.need, MIN_BLOCK));
+        const len = Math.min(st.block, ge - t, capMin - used, Math.max(pick.need, 15));   // a nearly-finished task gets a short block (15 min at least), not a padded 25
         blocks.push({ date: ds, start: t, end: t + len, taskId: pick.id });
         pick.need -= len; used += len; t += len + st.brk;
       }

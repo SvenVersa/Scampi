@@ -126,18 +126,31 @@ const pendingTasks = () => S.tasks.filter(t => !t.done).sort(byDeadline);
 function nextColor() { const used = S.subjects.map(s => s.color); return PALETTE.find(c => !used.includes(c)) || PALETTE[S.subjects.length % PALETTE.length]; }
 
 /* Grade calculations */
+const PASS_PCT = 75;                                   // one pass mark, used by the badge, the scale and "needed score"
+const round1 = x => Math.round(x * 10) / 10;           // every grade is judged on the same rounded value the screen shows
 const gradePct = g => (g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0);
 function subjectGradeSummary(subjectId) {
   const list = S.grades.filter(g => g.subjectId === subjectId);
-  if (!list.length) return { count: 0, pct: null, weighted: false, totalWeight: 0 };
+  if (!list.length) return { count: 0, pct: null, weighted: false, totalWeight: 0, ignored: 0, need: null };
   const weightedItems = list.filter(g => g.weight > 0);
   if (weightedItems.length) {
     const wSum = sum(weightedItems, 'weight');
     const num = weightedItems.reduce((acc, g) => acc + gradePct(g) * g.weight, 0);
-    return { count: list.length, pct: wSum ? num / wSum : null, weighted: true, totalWeight: wSum };
+    // what the remaining (not yet logged) weight must average to reach the pass mark
+    const left = 100 - wSum, need = left > 0 ? (PASS_PCT * 100 - num) / left : null;
+    return { count: list.length, pct: wSum ? num / wSum : null, weighted: true, totalWeight: wSum, ignored: list.length - weightedItems.length, need };
   }
   const avg = sum(list.map(g => ({ p: gradePct(g) })), 'p') / list.length;
-  return { count: list.length, pct: avg, weighted: false, totalWeight: 0 };
+  return { count: list.length, pct: avg, weighted: false, totalWeight: 0, ignored: 0, need: null };
+}
+/* One place that checks a grade entry (add and edit share it). excludeId = the entry being edited. */
+function readGrade(d, excludeId) {
+  const score = +d.score, maxScore = +d.maxScore, weight = Math.max(0, +d.weight || 0);
+  if (!(maxScore > 0) || !(score >= 0) || score > maxScore) return { error: 'Enter a valid score within the total points' };
+  if (weight > 100) return { error: 'Weight is a percentage: 100 at most' };
+  const others = sum(S.grades.filter(g => g.subjectId === d.subjectId && g.id !== excludeId), 'weight');
+  if (weight && others + weight > 100) return { error: `Weights for this subject would total ${round1(others + weight)}%. Keep them at 100% or less (${round1(Math.max(0, 100 - others))}% left).` };
+  return { score, maxScore, weight };
 }
 function overallGradeSummary() {
   const subs = S.subjects.map(s => ({ subj: s, ...subjectGradeSummary(s.id) })).filter(x => x.pct !== null);

@@ -14,7 +14,7 @@ function render() {
   tick();
 }
 function commit(regen) { if (regen) generatePlan(); save(); render(); }
-function go(tab) { UI.tab = tab; try { sessionStorage.setItem('studyflow.tab', tab); } catch (e) {} UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = ''; render(); window.scrollTo(0, 0); }
+function go(tab) { UI.tab = tab; try { sessionStorage.setItem('studyflow.tab', tab); } catch (e) {} UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = UI.editClass = ''; render(); window.scrollTo(0, 0); }
 /* Toasts: hidden during Do Not Disturb unless important (errors, confirmations of what you just did). */
 function toast(msg, opts = {}) {
   if (isDND() && !opts.important && !opts.undo) return;
@@ -28,6 +28,9 @@ function applyAppearance() {
   document.documentElement.classList.toggle('large', st.fontSize === 'large');
   document.documentElement.classList.toggle('reduce-motion', !!st.reduceMotion);
 }
+/* Classes sharing a name, time and subject are one entry that repeats on several days */
+const classGroupOf = id => { const c = S.classes.find(x => x.id === id); return c ? S.classes.filter(x => x.label === c.label && x.start === c.start && x.end === c.end && x.subjectId === c.subjectId) : []; };
+const classClash = (days, start, end, ignore) => days.filter(day => S.classes.some(c => !ignore.has(c.id) && +c.day === day && toMin(start) < toMin(c.end) && toMin(end) > toMin(c.start)));
 const err = msg => toast(msg, { important: true });
 const settingsChange = fn => el => { fn(el); save(); render(); };
 
@@ -56,7 +59,9 @@ const A = {
     commit(true); toast(`Deleted ${s.name}`, { undo: true });
   },
   delTask: el => { snapshot(); const t = taskById(el.dataset.id); S.xpBank += taskXp(t); S.tasks = S.tasks.filter(x => x.id !== t.id); if (P.taskId === t.id) P.taskId = ''; commit(true); toast(`Deleted “${t.title}”`, { undo: true }); },
-  delClass: el => { snapshot(); S.classes = S.classes.filter(c => c.id !== el.dataset.id); commit(true); toast('Class removed', { undo: true }); },
+  delClass: el => { const ids = new Set(classGroupOf(el.dataset.id).map(c => c.id)); snapshot(); S.classes = S.classes.filter(c => !ids.has(c.id)); commit(true); toast('Class removed', { undo: true }); },
+  editClass: el => { UI.editClass = el.dataset.id; render(); },
+  cancelClassEdit: () => { UI.editClass = ''; render(); },
   delCard: el => { snapshot(); S.cards = S.cards.filter(c => c.id !== el.dataset.id); commit(); toast('Card deleted', { undo: true }); },
   delGrade: el => { snapshot(); S.grades = S.grades.filter(g => g.id !== el.dataset.id); commit(); toast('Grade entry removed', { undo: true }); },
   openTask: el => { UI.openTask = UI.openTask === el.dataset.id ? '' : el.dataset.id; render(); },
@@ -72,7 +77,6 @@ const A = {
   },
   dashResume: () => { startTimer(); render(); },
   nextQuote: () => { UI.quoteOffset = (UI.quoteOffset || 0) + 1; render(); },
-  regen: () => { commit(true); toast('Timetable rebuilt'); },
   print: () => window.print(),
   focusTask: el => { if (!P.running || P.mode !== 'focus') pomoSet('focus'); P.taskId = el.dataset.id; persistTimer(); BUDDY.open = false; go('focus'); },
   quickFocus: el => {
@@ -200,30 +204,15 @@ const F = {
     Object.assign(t, { title: d.title.trim() || t.title, subjectId: d.subjectId, deadline: d.deadline, hours: h, priority: d.priority || t.priority }); UI.editTask = ''; commit(true); toast('Task updated. Timetable rebuilt.');
   },
   grade: d => {
-    const score = +d.score, maxScore = +d.maxScore, weight = Math.max(0, +d.weight || 0);
-    if (!(maxScore > 0) || score < 0 || score > maxScore) return err('Enter a valid score within the total points');
-    S.grades.push({
-      id: uid(),
-      subjectId: d.subjectId,
-      title: d.title.trim(),
-      category: d.category || 'quiz',
-      score,
-      maxScore,
-      weight,
-      date: d.date || today()
-    });
-    commit();
-    toast(`Logged ${d.title.trim()}`);
+    const r = readGrade(d); if (r.error) return err(r.error);
+    S.grades.push({ id: uid(), subjectId: d.subjectId, title: d.title.trim(), category: d.category || 'quiz', score: r.score, maxScore: r.maxScore, weight: r.weight, date: d.date || today() });
+    commit(); toast(`Logged ${d.title.trim()}`);
   },
   editGrade: (d, f) => {
-    const g = S.grades.find(x => x.id === f.dataset.id);
-    if (!g) return;
-    const score = +d.score, maxScore = +d.maxScore, weight = Math.max(0, +d.weight || 0);
-    if (!(maxScore > 0) || score < 0 || score > maxScore) return err('Enter a valid score within the total points');
-    Object.assign(g, { subjectId: d.subjectId, title: d.title.trim() || g.title, category: d.category, score, maxScore, weight });
-    UI.editGrade = '';
-    commit();
-    toast('Grade updated');
+    const g = S.grades.find(x => x.id === f.dataset.id); if (!g) return;
+    const r = readGrade(d, g.id); if (r.error) return err(r.error);
+    Object.assign(g, { subjectId: d.subjectId, title: d.title.trim() || g.title, category: d.category, score: r.score, maxScore: r.maxScore, weight: r.weight, date: d.date || g.date });
+    UI.editGrade = ''; commit(); toast('Grade updated');
   },
   addQuote: d => {
     const text = (d.text || '').trim();
@@ -239,9 +228,21 @@ const F = {
     if (!days.length) return err('Pick at least one day');
     if (toMin(d.end) <= toMin(d.start)) return err('End time must be after start time');
     const label = d.label.trim() || (subj(d.subjectId) || {}).name || 'Class';
-    const clash = days.filter(day => S.classes.some(c => +c.day === day && toMin(d.start) < toMin(c.end) && toMin(d.end) > toMin(c.start)));
+    const clash = classClash(days, d.start, d.end, new Set());
     days.forEach(day => S.classes.push({ id: uid(), day, start: d.start, end: d.end, label, subjectId: d.subjectId }));
     commit(true); toast(`Added ${label} on ${days.map(i => DAYS[i]).join(', ')}`);
+    if (clash.length) err(`Heads up: this overlaps another class on ${clash.map(i => DAYS[i]).join(', ')}.`);
+  },
+  editClass: (d, f) => {
+    const old = classGroupOf(f.dataset.id); if (!old.length) { UI.editClass = ''; return render(); }
+    const days = [...f.querySelectorAll('input[name=day]:checked')].map(x => +x.value);
+    if (!days.length) return err('Pick at least one day');
+    if (toMin(d.end) <= toMin(d.start)) return err('End time must be after start time');
+    const label = d.label.trim() || (subj(d.subjectId) || {}).name || old[0].label, ids = new Set(old.map(c => c.id));
+    const clash = classClash(days, d.start, d.end, ids);
+    S.classes = S.classes.filter(c => !ids.has(c.id));
+    days.forEach(day => S.classes.push({ id: uid(), day, start: d.start, end: d.end, label, subjectId: d.subjectId }));
+    UI.editClass = ''; commit(true); toast('Class updated. Timetable rebuilt.');
     if (clash.length) err(`Heads up: this overlaps another class on ${clash.map(i => DAYS[i]).join(', ')}.`);
   },
   studySettings: d => {

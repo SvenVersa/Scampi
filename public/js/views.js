@@ -262,25 +262,27 @@ function vTasks() {
 /* ---------- Grade Tracker ---------- */
 const GRADE_CATS = { exam: 'Exam', quiz: 'Quiz', activity: 'Activity / Lab', project: 'Project' };
 const catOptions = sel => Object.entries(GRADE_CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
-const letterFor = pct => pct >= 97 ? '1.00 (A+)' : pct >= 93 ? '1.25 (A)' : pct >= 89 ? '1.50 (A-)' : pct >= 85 ? '1.75 (B+)' : pct >= 80 ? '2.00 (B)' : pct >= 75 ? '3.00 (Passed)' : '5.00 (Needs work)';
+const letterFor = pct => (pct = round1(pct)) >= 97 ? '1.00 (A+)' : pct >= 93 ? '1.25 (A)' : pct >= 89 ? '1.50 (A-)' : pct >= 85 ? '1.75 (B+)' : pct >= 80 ? '2.00 (B)' : pct >= 75 ? '3.00 (Passed)' : '5.00 (Needs work)';
 function vGrades() {
   const sid = UI.gradeSubject;
   const overall = overallGradeSummary();
+  const atRisk = S.subjects.filter(s => { const i = subjectGradeSummary(s.id); return i.pct !== null && round1(i.pct) < PASS_PCT; }).length;
   const rows = S.grades
     .filter(g => !sid || g.subjectId === sid)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   const gradeRow = g => {
     const s = subj(g.subjectId) || { name: 'General', color: '#888' };
-    const pct = gradePct(g);
+    const pct = round1(gradePct(g)), sInfo = subjectGradeSummary(g.subjectId);
     if (UI.editGrade === g.id) {
-      return `<tr><td colspan="7"><form data-form="editGrade" data-id="${g.id}" class="row">
-        <select name="subjectId">${subjOptions(g.subjectId)}</select>
-        <input name="title" value="${esc(g.title)}" required class="grow">
-        <select name="category">${catOptions(g.category)}</select>
-        <input type="number" name="score" value="${g.score}" min="0" step="any" required style="width:85px">
-        <input type="number" name="maxScore" value="${g.maxScore}" min="1" step="any" required style="width:85px">
-        <input type="number" name="weight" value="${g.weight}" min="0" max="100" step="any" style="width:80px" title="Weight %">
+      return `<tr><td colspan="7"><form data-form="editGrade" data-id="${g.id}" class="row end">
+        <label class="f">Subject<select name="subjectId">${subjOptions(g.subjectId)}</select></label>
+        <label class="f grow">Assessment<input name="title" value="${esc(g.title)}" required maxlength="80"></label>
+        <label class="f">Type<select name="category">${catOptions(g.category)}</select></label>
+        <label class="f" style="width:85px">Score<input type="number" name="score" value="${g.score}" min="0" step="any" required></label>
+        <label class="f" style="width:85px">Out of<input type="number" name="maxScore" value="${g.maxScore}" min="1" step="any" required></label>
+        <label class="f" style="width:85px">Weight %<input type="number" name="weight" value="${g.weight}" min="0" max="100" step="any"></label>
+        <label class="f">Date<input type="date" name="date" value="${g.date}" required></label>
         <button class="btn primary sm">Save</button>
         <button type="button" class="btn sm" data-action="cancelGradeEdit">Cancel</button>
       </form></td></tr>`;
@@ -290,8 +292,8 @@ function vGrades() {
       <td class="t">${esc(g.title)}</td>
       <td><span class="badge">${GRADE_CATS[g.category] || 'Grade'}</span></td>
       <td>${g.score} / ${g.maxScore}</td>
-      <td><span class="badge ${pct >= 75 ? 'green' : 'red'}">${pct.toFixed(1)}%</span></td>
-      <td class="muted">${g.weight ? g.weight + '%' : '—'}</td>
+      <td><span class="badge ${pct >= PASS_PCT ? 'green' : 'red'}">${pct.toFixed(1)}%</span></td>
+      <td class="muted">${g.weight ? g.weight + '%' : sInfo.weighted ? '<span title="This subject uses weights, so an entry with no weight is not counted. Edit it to give it a weight." style="color:var(--danger)">not counted</span>' : '—'}</td>
       <td style="white-space:nowrap;text-align:right">
         <button class="btn icon" data-action="editGrade" data-id="${g.id}" title="Edit">${ic('edit', 15)}</button>
         <button class="btn icon del" data-action="delGrade" data-id="${g.id}" title="Delete">${ic('x', 15)}</button>
@@ -299,12 +301,12 @@ function vGrades() {
     </tr>`;
   };
 
-  return header('Track', 'Grade Tracker', 'Log quizzes, exams, activities, and projects per subject. Uses percentage weights when entered, or an equal average otherwise.') + `
+  return header('Track', 'Grade Tracker', 'Log quizzes, exams, activities, and projects per subject. If you enter weights (they add up to 100% at most), only weighted entries count and the tracker shows what you still need to pass. With no weights, every entry counts equally.') + `
   <div class="sumrow fade">
     <div class="sumchip static">${ic('trophy', 18)}<b>${overall.pct !== null ? overall.pct.toFixed(1) + '%' : '—'}</b><span>overall standing</span></div>
     <div class="sumchip static">${ic('sparkle', 18)}<b>${overall.pct !== null ? letterFor(overall.pct).split(' ')[0] : '—'}</b><span>${overall.pct !== null ? letterFor(overall.pct).replace(/^\S+\s*/, '') : 'no grades yet'}</span></div>
     <div class="sumchip static">${ic('tasks', 18)}<b>${rows.length}</b><span>${sid ? 'filtered entries' : 'logged scores'}</span></div>
-    <div class="sumchip static">${ic('book', 18)}<b>${S.subjects.length}</b><span>subjects</span></div>
+    <div class="sumchip static ${atRisk ? 'warn' : ''}">${ic('alert', 18)}<b>${atRisk}</b><span>${atRisk === 1 ? 'subject' : 'subjects'} below ${PASS_PCT}%</span></div>
   </div>
 
   <div class="card mt fade">
@@ -326,8 +328,10 @@ function vGrades() {
       const info = subjectGradeSummary(s.id);
       return `<div class="mcard" style="border-left:4px solid ${s.color}">
         <div class="row between"><div class="t">${esc(s.name)}</div><span class="badge">${info.weighted ? 'Weighted' : 'Average'}</span></div>
-        <div style="font-family:var(--display);font-size:28px;font-weight:600;margin:8px 0 4px">${info.pct !== null ? info.pct.toFixed(1) + '%' : 'No scores'}</div>
-        <div class="small muted">${info.count} ${info.count === 1 ? 'entry' : 'entries'}${info.weighted ? ` · ${info.totalWeight}% weight logged` : ''}</div>
+        <div style="font-family:var(--display);font-size:${info.pct !== null ? 28 : 18}px;font-weight:600;margin:8px 0 4px">${info.pct !== null ? info.pct.toFixed(1) + '%' : 'No scores yet'}</div>
+        <div class="small muted">${info.count} ${info.count === 1 ? 'entry' : 'entries'}${info.weighted ? ` · ${round1(info.totalWeight)}% of 100% weight logged` : ''}</div>
+        ${info.ignored ? `<div class="small" style="color:var(--danger);margin-top:4px">${plural(info.ignored, 'entry')} without a weight not counted</div>` : ''}
+        ${info.need !== null ? `<div class="small" style="margin-top:6px">${info.need <= 0 ? `<b style="color:var(--success,#5fb37c)">Pass secured</b>: ${PASS_PCT}% is already guaranteed.` : info.need > 100 ? `<b style="color:var(--danger)">Passing is out of reach</b> with the ${round1(100 - info.totalWeight)}% left.` : `To reach ${PASS_PCT}%: average <b>${round1(info.need)}%</b> on the remaining ${round1(100 - info.totalWeight)}%.`}</div>` : ''}
       </div>`;
     }).join('')}
   </div>
@@ -355,10 +359,16 @@ const studyPrefsForm = () => {
       <label class="f grow">Max hours/day<input type="number" name="maxDaily" value="${st.maxDaily}" min="0.5" max="14" step="0.5" required></label></div>
     <div><button class="btn primary">${ic('refresh', 16)} Save &amp; rebuild timetable</button></div></form>`;
 };
+/* Classes that repeat on several days are one entry: same name, time and subject */
+function classGroups() {
+  const m = new Map();
+  [...S.classes].sort((a, b) => a.day - b.day).forEach(c => { const k = [c.label, c.start, c.end, c.subjectId].join('|'); (m.get(k) || m.set(k, []).get(k)).push(c); });
+  return [...m.values()].sort((a, b) => a[0].day - b[0].day || a[0].start.localeCompare(b[0].start));
+}
 function vTimetable() {
   const plan = S.plan || { blocks: [], warnings: [] };
-  const classes = [...S.classes].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
   const studyMin = plan.blocks.reduce((a, b) => a + b.end - b.start, 0);
+  const hidden = S.classes.filter(c => toMin(c.end) <= toMin(S.settings.dayStart) || toMin(c.start) >= toMin(S.settings.dayEnd)).length;
   return `<div class="no-print">${header('Plan', 'Timetable', 'Enter your fixed classes. StudyFlow finds the free gaps in your week and fills them with study blocks, putting the closest deadlines first. The plan updates by itself whenever you change a task or class.')}</div>
   <div class="grid g2 no-print fade">
     <div class="card"><h2>1. Your class schedule</h2>
@@ -370,10 +380,16 @@ function vTimetable() {
           <label class="f">End<input type="time" name="end" value="09:30" required></label>
           <button class="btn primary">${ic('plus', 16, 2.4)} Add class</button></div>
       </form>
-      <ul class="list mt" style="max-height:230px;overflow:auto">${classes.map(c => { const s = subj(c.subjectId);
-        return `<li><span class="badge" style="width:48px;text-align:center">${DAYS[c.day]}</span><span class="small muted" style="width:140px">${fmt12(toMin(c.start))} – ${fmt12(toMin(c.end))}</span>
-        <span class="dot" style="background:${s ? s.color : '#888'}"></span><span class="grow t">${esc(c.label)}</span>
-        <button class="btn icon del" data-action="delClass" data-id="${c.id}" title="Remove">${ic('x', 16)}</button></li>`; }).join('') || '<li class="empty">No classes yet. Pick the days, then add a class.</li>'}</ul>
+      <ul class="list mt" style="max-height:260px;overflow:auto">${classGroups().map(g => { const c = g[0], s = subj(c.subjectId), days = g.map(x => +x.day).sort((a, b) => a - b);
+        if (UI.editClass === c.id) return `<li style="display:block"><form data-form="editClass" data-id="${c.id}" class="stack">
+          <div class="daypick">${DAYS.map((d, i) => `<label><input type="checkbox" name="day" value="${i}" ${days.includes(i) ? 'checked' : ''}><span>${d}</span></label>`).join('')}</div>
+          <div class="row"><input name="label" value="${esc(c.label)}" class="grow" maxlength="40" aria-label="Class name"><select name="subjectId" aria-label="Subject">${subjOptions(c.subjectId, 'No subject')}</select></div>
+          <div class="row end"><label class="f">Start<input type="time" name="start" value="${c.start}" required></label><label class="f">End<input type="time" name="end" value="${c.end}" required></label>
+            <button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancelClassEdit">Cancel</button></div></form></li>`;
+        return `<li><span class="dot" style="background:${s ? s.color : '#888'}"></span><div class="grow"><div class="t">${esc(c.label)}</div>
+        <div class="small muted">${days.map(i => DAYS[i]).join(' · ')} · ${fmt12(toMin(c.start))} – ${fmt12(toMin(c.end))}</div></div>
+        <button class="btn icon" data-action="editClass" data-id="${c.id}" title="Edit class" aria-label="Edit ${esc(c.label)}">${ic('edit', 15)}</button>
+        <button class="btn icon del" data-action="delClass" data-id="${c.id}" title="Remove class (all days)" aria-label="Remove ${esc(c.label)}">${ic('x', 16)}</button></li>`; }).join('') || '<li class="empty">No classes yet. Pick the days, then add a class.</li>'}</ul>
     </div>
     <div class="card"><h2>2. Study preferences</h2>${studyPrefsForm()}
       <div class="tip">${ic('bulb', 18)}<span class="small">Give each subject its own color to personalize the timetable. Click any study block to jump straight into a focus session.</span></div>
@@ -382,9 +398,10 @@ function vTimetable() {
   <div class="card mt fade">
     <div class="row between" style="margin-bottom:14px"><div><h2 style="margin:0">Your week</h2>
       <div class="small muted">${plural(plan.blocks.length, 'study block')} · ${fmtMin(studyMin)} planned</div></div>
-      <div class="row no-print"><button class="btn sm" data-action="regen">${ic('refresh', 15)} Rebuild</button><button class="btn sm" data-action="print">${ic('print', 15)} Print</button></div></div>
+      <div class="row no-print"><button class="btn sm" data-action="print">${ic('print', 15)} Print</button></div></div>
     ${plan.warnings.map(w => `<div class="warn no-print">${ic('alert', 17)}<span>${esc(w)}</span></div>`).join('')}
     ${vGrid()}
+    ${hidden ? `<div class="small muted mt">${plural(hidden, 'class')} fall${hidden === 1 ? 's' : ''} outside your study window (${fmt12(toMin(S.settings.dayStart))} – ${fmt12(toMin(S.settings.dayEnd))}), so ${hidden === 1 ? 'it isn’t' : 'they aren’t'} drawn here. ${hidden === 1 ? 'It still appears' : 'They still appear'} on the Dashboard.</div>` : ''}
     <div class="legend mt">${S.subjects.map(s => `<span><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}<span><i class="dot" style="background:var(--panel3);border:1px solid var(--border-strong)"></i>Class (tinted)</span></div>
   </div>`;
 }
@@ -597,7 +614,7 @@ function vSettings() {
         <div class="row between mt"><span><b>Text size</b></span>${seg('setFont', st.fontSize, [['normal', 'Normal'], ['large', 'Large']])}</div>
         <div class="mt">${sw('scene', st.scene !== false, 'Coffee-shop background', 'A café scene behind the app: rainy city window at night, sunny morning in Daylight')}
         ${sw('reduceMotion', st.reduceMotion, 'Reduce motion', 'Turns off animations such as the card flip, the rain, the steam and the shrimp bobbing')}</div>`)}
-      ${sec('study', 'calendar', 'Study schedule', `<p class="small muted" style="margin-top:-6px">Used by the auto timetable.</p>${studyPrefsForm()}`)}
+      ${sec('study', 'calendar', 'Study schedule', `<p class="small muted" style="margin-top:-6px">Used by the auto timetable.</p><p style="margin:0 0 12px">${fmt12(toMin(st.dayStart))} – ${fmt12(toMin(st.dayEnd))} · ${st.block}-min blocks · ${st.brk}-min breaks · up to ${st.maxDaily} h a day</p><button class="btn sm" data-action="tab" data-tab="timetable">${ic('calendar', 14)} Change on the Timetable page</button>`)}
       ${sec('timer', 'timer', 'Focus timer', `
         <div class="row between" style="margin-bottom:14px"><span><b>Daily focus goal</b><div class="small muted">Shown on the Dashboard. Hit it to keep your streak meaningful.</div></span>
           <select data-change="dailyGoal">${[30, 45, 60, 90, 120, 180, 240].map(v => `<option value="${v}" ${+st.dailyGoal === v ? 'selected' : ''}>${fmtMin(v)}</option>`).join('')}</select></div>
