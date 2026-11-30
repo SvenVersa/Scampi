@@ -70,6 +70,7 @@ const A = {
     if (!P.running) { P.preset = null; const nx = pendingTasks()[0]; if (!taskById(P.taskId) && nx) P.taskId = nx.id; pomoSet('focus'); startTimer(); say('Focus mode. I’ll keep quiet till the break!', 2500); }
     render();
   },
+  dashResume: () => { startTimer(); render(); },
   nextQuote: () => { UI.quoteOffset = (UI.quoteOffset || 0) + 1; render(); },
   regen: () => { commit(true); toast('Timetable rebuilt'); },
   print: () => window.print(),
@@ -173,6 +174,13 @@ const F = {
   quick: d => {
     if (!(d.title || '').trim()) return err('Type a task title first');
     let sid = d.subjectId;
+    if (sid === '__new') {
+      const nm = (d.newSubject || '').trim(); if (!nm) return err('Type a name for the new subject');
+      let ex = S.subjects.find(s => s.name.toLowerCase() === nm.toLowerCase());
+      if (!ex) { ex = { id: uid(), name: nm, color: nextColor(), type: 'reading', exam: '' }; S.subjects.push(ex); }
+      sid = ex.id;
+    }
+    if (sid && subj(sid)) UI.quickSubject = sid;
     if (!sid || !subj(sid)) {
       let g = S.subjects.find(s => s.name === 'General');
       if (!g) { g = { id: uid(), name: 'General', color: nextColor(), type: 'reading', exam: '' }; S.subjects.push(g); }
@@ -265,6 +273,7 @@ const C = {
     if (el.checked && !t.done && t.steps.every(s => s.done)) say(`Every step of “${t.title}” is done! Tick the task off when you’re ready.`, 4000);
   },
   cardSubject: el => { UI.cardSubject = el.value; render(); },
+  quickSubj: el => { const n = el.form && el.form.elements.newSubject; if (!n) return; n.hidden = el.value !== '__new'; if (!n.hidden) n.focus(); },
   pomoTask: el => { P.taskId = el.value; persistTimer(); },
   pomoSetting: el => {
     const k = el.dataset.k, v = +el.value; if (!(v > 0)) return render();

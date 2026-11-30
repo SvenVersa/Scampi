@@ -99,7 +99,11 @@ function tick() {
   const nt = $('#navTimer'); if (nt) nt.textContent = P.running ? mmss(P.left) : '';
   document.title = P.running ? `${mmss(P.left)} · ${MODE_LABEL[P.mode]} – StudyFlow` : 'StudyFlow – Study Planner';
   const clock = new Date().toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  if (clock !== lastClock) { lastClock = clock; const c = $('#clock'); if (c) c.textContent = clock; }
+  if (clock !== lastClock) {
+    const first = !lastClock; lastClock = clock; const c = $('#clock'); if (c) c.textContent = clock;
+    const ae = document.activeElement;   // once a minute, refresh the Dashboard so "Now", the greeting and the next block never go stale (not while you're typing)
+    if (!first && UI.tab === 'dashboard' && !(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.closest('#view'))) render();
+  }
   const d = S.settings.dnd;
   if (d.on && d.until && Date.now() >= d.until) setDND(false);           // DND timer ran out
   if (S.plan && S.plan.from !== today()) { generatePlan(); save(); render(); } // new day: rebuild the plan

@@ -98,14 +98,25 @@ function vDashboard() {
   const line = mascotLine(), t = today(), nm = nowMin();
   const focusToday = sum(S.sessions.filter(s => s.date === t), 'minutes'), goal = S.settings.dailyGoal || 60, gp = Math.min(100, Math.round(focusToday / goal * 100));
   const due = dueCards().length, streak = calcStreak();
-  const agenda = todayAgenda(), upcoming = pendingTasks().slice(0, 3);
+  const agenda = todayAgenda(), pendAll = pendingTasks(), upcoming = pendAll.slice(0, 3), upMore = pendAll.length - upcoming.length;
   const strip = (icon, cls, val, lbl, bar, act, barH = 4) => `<${act ? 'button' : 'div'} class="sv"${act ? ` data-action="${act}" data-tab="cards"` : ''}><span class="itile ${cls}">${ic(icon, 17, 2.2)}</span>
     <div class="grow"><div class="v">${val}</div><div class="l">${lbl}</div>${bar !== undefined ? `<div class="bar" style="height:${barH}px;margin-top:6px"><i style="width:${bar}%"></i></div>` : ''}</div></${act ? 'button' : 'div'}>`;
   const nb = nextBlock(), nbTask = nb && taskById(nb.taskId);
+  const nb2 = !nbTask && (S.plan?.blocks || []).find(b => b.date > t && taskById(b.taskId)), nb2Task = nb2 && taskById(nb2.taskId);
+  const odN = overdueTasks().length, wn = (S.plan?.warnings || []);
+  const fitN = wn.filter(w => w.includes('fit before its deadline')).length, usedN = wn.filter(w => w.includes('used up its estimated')).length;
+  const exam = S.subjects.filter(s => s.exam && s.exam >= t).map(s => ({ s, d: daysBetween(t, s.exam) })).filter(x => x.d <= 14).sort((a, b) => a.d - b.d)[0];
+  const alertChip = (cls, icon, text, tab) => `<button class="achip ${cls}" data-action="tab" data-tab="${tab}">${ic(icon, 14, 2.2)} ${text}</button>`;
+  const alerts = [odN ? alertChip('red', 'alert', `${odN} overdue`, 'tasks') : '',
+    exam ? alertChip(exam.d <= 3 ? 'red' : 'orange', 'calendar', `${esc(exam.s.name)} exam ${exam.d === 0 ? 'today' : exam.d === 1 ? 'tomorrow' : 'in ' + exam.d + ' days'}`, 'tasks') : '',
+    fitN ? alertChip('orange', 'alert', `${plural(fitN, 'task')} won’t fit before the deadline`, 'timetable') : '',
+    usedN ? alertChip('orange', 'clock', `${plural(usedN, 'task')} used up the time estimate`, 'timetable') : ''].join('');
   const nextTile = nbTask
     ? `<button class="sv" data-action="focusTask" data-id="${nbTask.id}" title="Start focusing on this"><span class="itile ${nb.start <= nm ? 'copper' : 'blue'}">${ic('play', 17, 2.2)}</span>
         <div class="grow" style="min-width:0"><div class="v">${fmt12(nb.start)}<span class="muted"> – ${fmt12(nb.end)}</span></div><div class="l" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nb.start <= nm ? 'Now' : 'Next block'}: ${esc(nbTask.title)}</div></div></button>`
-    : strip('clock', '', '—', 'No study block left today');
+    : nb2Task ? `<button class="sv" data-action="focusTask" data-id="${nb2Task.id}" title="Start focusing on this"><span class="itile blue">${ic('play', 17, 2.2)}</span>
+        <div class="grow" style="min-width:0"><div class="v">${fmt12(nb2.start)}<span class="muted"> – ${fmt12(nb2.end)}</span></div><div class="l" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nb2.date === ymd(addDays(new Date(), 1)) ? 'Tomorrow' : fmtShort(nb2.date)}: ${esc(nb2Task.title)}</div></div></button>`
+    : strip('clock', '', '—', 'No study block planned');
   const agendaLeft = agenda.filter(a => a.end > nm), agendaShown = agendaLeft.slice(0, 3), agendaMore = agendaLeft.length - agendaShown.length;
   return `<div class="page-fill">
   <div class="hero compact fade"><div class="grow">
@@ -114,22 +125,25 @@ function vDashboard() {
       ${mascotOn() ? `<div class="say"><b>${esc(mascotName())}:</b> ${esc(line.text)}</div>` : `<p class="sub" style="margin:6px 0 12px">${esc(line.text)}</p>`}
       <div class="row hero-actions"><form data-form="quick" class="quick" autocomplete="off">
         <span class="qi">${ic('plus', 17, 2.4)}</span>
-        <input name="title" placeholder="Add a task (saved as 1 h, medium priority)" required maxlength="80" aria-label="New task. Saved as 1 hour, medium priority">
+        <input name="title" placeholder="Add a task (1 h, medium)" required maxlength="80" aria-label="New task. Saved as 1 hour, medium priority">
         <input type="date" name="due" class="qdate" value="${ymd(addDays(new Date(), 1))}" min="${today()}" aria-label="Due date" title="Pick the due date">
-        ${S.subjects.length ? `<select name="subjectId" aria-label="Subject">${subjOptions(UI.taskSubject || S.subjects[0].id)}</select>` : ''}
+        <select name="subjectId" data-change="quickSubj" aria-label="Subject">${subjOptions(UI.quickSubject || UI.taskSubject || (S.subjects[0] || {}).id, S.subjects.length ? '' : 'General (no subject)')}<option value="__new">+ New subject…</option></select>
         <button class="btn sm">Add</button>
+        <input name="newSubject" class="qnew" placeholder="New subject name, e.g. Chemistry" maxlength="40" aria-label="New subject name" hidden>
       </form>
       <div class="row hero-btns">
         ${P.running ? `<button class="btn" data-action="tab" data-tab="focus">${ic('timer', 15)} <b id="dashTime" style="font-variant-numeric:tabular-nums">${mmss(P.left)}</b> · ${MODE_LABEL[P.mode].toLowerCase()}</button>`
+        : P.left < P.total ? `<button class="btn primary" data-action="dashResume">${ic('play', 15)} Resume · ${mmss(P.left)} ${MODE_LABEL[P.mode].toLowerCase()}</button>`
         : `<button class="btn primary" data-action="dashFocus">${ic('play', 15)} Start ${S.settings.pomo.focus}-min focus</button><select class="lensel" data-change="pomoSetting" data-k="focus" aria-label="Focus length">${[...new Set([15, 25, 30, 45, 50, 60, S.settings.pomo.focus])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === S.settings.pomo.focus ? 'selected' : ''}>${m} min</option>`).join('')}</select>`}
       ${mascotOn() ? `<button class="btn" data-action="toggleChat">${ic('chat', 15)} Talk to ${esc(mascotName())}</button>` : ''}
 </div>
 </div></div>
   </div>
+  ${alerts ? `<div class="alerts fade">${alerts}</div>` : ''}
   <div class="strip fade">
     ${strip('clock', 'blue', fmtMin(focusToday) + `<span class="muted">/${fmtMin(goal)}</span>`, gp >= 100 ? 'Daily goal reached' : `Focused today · ${fmtMin(goal - focusToday)} to go`, gp, undefined, 10)}
     ${nextTile}
-    ${strip('flame', 'copper', streak, 'day streak')}
+    ${strip('flame', 'copper', streak, 'day streak · focus or cards')}
     ${strip('cards', 'green', due, due ? 'cards to review' : 'cards due', undefined, due ? 'chatReview' : 'tab')}
   </div>
   <div class="dash fill mt fade">
@@ -138,12 +152,12 @@ function vDashboard() {
         return `<li class="${past ? 'past' : ''} ${nowOn ? 'now' : ''}"><div class="tm">${fmt12(a.start)}<small>${fmt12(a.end)}</small></div><span class="ab" style="background:${a.color}"></span>
           <div class="grow"><div class="t">${esc(a.title)}</div><div class="small muted">${esc(a.sub)}${nowOn ? ' · <b style="color:var(--accent)">Now</b>' : ''}</div></div>
           ${a.kind === 'study' && !past ? `<button class="btn sm" data-action="focusTask" data-id="${a.id}">${ic('play', 13)} Focus</button>` : ''}</li>`; }).join('')
-        || (agenda.length ? `<li class="empty-box">${ic('check', 30, 1.6)}<b>Done for today</b><span class="small muted">Everything on today’s timetable is behind you. Nice work.</span></li>` : '')
+        || (agenda.length ? `<li class="empty-box">${ic('check', 30, 1.6)}<b>Done for today</b><span class="small muted">Everything on today’s timetable is behind you. Nice work.${nb2 ? ` Tomorrow starts at ${fmt12(nb2.start)}.` : ''}</span></li>` : '')
         || `<li class="empty-box">${ic('coffee', 30, 1.6)}<b>Nothing scheduled today</b><span class="small muted">Add a task above, then put your classes in the Timetable. StudyFlow fills the free time for you.</span><button class="btn sm" data-action="tab" data-tab="timetable">${ic('calendar', 14)} Add classes</button></li>`}${agendaMore > 0 ? `<li class="more"><a href="#" data-action="tab" data-tab="timetable" class="small">+${agendaMore} more today →</a></li>` : ''}</ul></div>
     <div class="card col"><div class="row between"><h2>${ic('tasks', 17)} Up next</h2><a href="#" data-action="tab" data-tab="tasks" class="small">All tasks →</a></div>
       <ul class="list scroll">${upcoming.map(tk => { const s = subj(tk.subjectId) || {};
         return `<li><input type="checkbox" data-change="toggleTask" data-id="${tk.id}" aria-label="Mark ${esc(tk.title)} as done"><div class="grow"><div class="t">${tk.priority === 'high' ? `<span class="flag" title="High priority">${ic('flag', 12, 2.4)}</span>` : ''}${esc(tk.title)}</div><div class="small muted"><span class="dot" style="background:${s.color || '#999'};width:8px;height:8px;margin-right:5px"></span>${esc(s.name || '')} · ${fmtMin(remainingMin(tk))} left</div></div>${dueBadge(tk.deadline)}
-          <button class="btn icon" data-action="focusTask" data-id="${tk.id}" title="Focus on this">${ic('play', 14)}</button></li>`; }).join('')
+          <button class="btn icon" data-action="focusTask" data-id="${tk.id}" title="Focus on this" aria-label="Focus on ${esc(tk.title)}">${ic('play', 14)}</button></li>`; }).join('') + (upMore > 0 ? `<li class="more"><a href="#" data-action="tab" data-tab="tasks" class="small">+${upMore} more →</a></li>` : '')
         || `<li class="empty-box">${ic('check', 30, 1.6)}<b>No pending tasks</b><span class="small muted">Type one in the box at the top. It only needs a title.</span>${!S.tasks.length ? `<button class="btn sm" data-action="demo">${ic('sparkle', 14)} Try sample data</button>` : ''}</li>`}</ul></div>
   </div></div>`;
 }

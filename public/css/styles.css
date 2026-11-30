@@ -515,3 +515,13 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
 /* dashboard: trimmed Today list */
 .agenda .more{justify-content:flex-end;padding:8px 4px 0;border:0}
 .agenda .more a{color:var(--accent);font-weight:600}
+
+.quick{flex-wrap:wrap}.quick .qnew{flex:1 1 100%;order:9;background:var(--panel3);border-radius:10px;padding:9px 12px!important;margin:2px 0 4px}
+.alerts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.achip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:7px 13px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;border:1px solid var(--border-strong);background:var(--panel2);color:var(--text)}
+.achip.red{border-color:var(--danger);color:var(--danger)}.achip.orange{border-color:var(--accent);color:var(--accent)}
+.achip:hover{filter:brightness(1.12)}
+.list .more{justify-content:flex-end;border:0;padding:8px 4px 0}.list .more a{color:var(--accent);font-weight:600}
+@media (max-width:600px){.hero .say{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
+@media (pointer:coarse){.list li input[type=checkbox]{width:24px;height:24px}.list .btn.icon{width:44px;height:44px}.lensel,.quick select,.quick .qdate{min-height:44px}}
+@media (max-width:600px){.page-fill{display:flex;flex-direction:column}.page-fill>.hero{order:0}.page-fill>.alerts{order:1}.page-fill>.dash{order:2}.page-fill>.strip{order:3;margin-top:14px;grid-template-columns:1fr}}
