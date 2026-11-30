@@ -115,13 +115,13 @@ function vDashboard() {
       <div class="row hero-actions"><form data-form="quick" class="quick" autocomplete="off">
         <span class="qi">${ic('plus', 17, 2.4)}</span>
         <input name="title" placeholder="Add a task (saved as 1 h, medium priority)" required maxlength="80" aria-label="New task. Saved as 1 hour, medium priority">
-        <select name="due" aria-label="Due">${DUE_CHOICES.map(([v, l]) => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <input type="date" name="due" class="qdate" value="${ymd(addDays(new Date(), 1))}" min="${today()}" aria-label="Due date" title="Pick the due date">
         ${S.subjects.length ? `<select name="subjectId" aria-label="Subject">${subjOptions(UI.taskSubject || S.subjects[0].id)}</select>` : ''}
         <button class="btn sm">Add</button>
       </form>
       <div class="row hero-btns">
         ${P.running ? `<button class="btn" data-action="tab" data-tab="focus">${ic('timer', 15)} <b id="dashTime" style="font-variant-numeric:tabular-nums">${mmss(P.left)}</b> · ${MODE_LABEL[P.mode].toLowerCase()}</button>`
-        : `<button class="btn primary" data-action="dashFocus">${ic('play', 15)} Start ${S.settings.pomo.focus}-min focus</button>`}
+        : `<button class="btn primary" data-action="dashFocus">${ic('play', 15)} Start ${S.settings.pomo.focus}-min focus</button><select class="lensel" data-change="pomoSetting" data-k="focus" aria-label="Focus length">${[...new Set([15, 25, 30, 45, 50, 60, S.settings.pomo.focus])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === S.settings.pomo.focus ? 'selected' : ''}>${m} min</option>`).join('')}</select>`}
       ${mascotOn() ? `<button class="btn" data-action="toggleChat">${ic('chat', 15)} Talk to ${esc(mascotName())}</button>` : ''}
 </div>
 </div></div>

@@ -178,7 +178,7 @@ const F = {
       if (!g) { g = { id: uid(), name: 'General', color: nextColor(), type: 'reading', exam: '' }; S.subjects.push(g); }
       sid = g.id;
     }
-    S.tasks.push(newTask(d.title, sid, ymd(addDays(new Date(), +d.due || 0)), 1, 'med')); commit(true);
+    S.tasks.push(newTask(d.title, sid, (/^\d{4}-\d{2}-\d{2}$/.test(d.due || '') ? d.due : ymd(addDays(new Date(), 1))), 1, 'med')); commit(true);
     toast('Task added. Timetable updated.'); setTimeout(() => { const i = $('.quick input'); if (i) i.focus(); }, 0);
   },
   step: (d, f) => {
