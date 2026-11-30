@@ -1,0 +1,173 @@
+'use strict';
+/* =========================================================
+   logic.js: the "thinking" part of StudyFlow
+   1. Auto timetable (Earliest-Deadline-First scheduling, priority as tie-breaker)
+   2. Flashcards (Leitner spaced repetition)
+   3. Paste-notes-to-cards parser (rule-based, works offline)
+   4. Study Method Coach (rule-based recommender)
+   5. XP and levels (for Scampi)
+   6. Daily motivational quotes & custom reminders
+   ========================================================= */
+
+/* ---------- 1. AUTO TIMETABLE ---------- */
+const MIN_BLOCK = 25; // never schedule a study block shorter than 25 minutes
+function generatePlan(now = new Date()) {
+  const st = S.settings, ws = toMin(st.dayStart), we = toMin(st.dayEnd), tdy = ymd(now), lastDay = ymd(addDays(now, 6));
+  // Work still to do. Overdue tasks are treated as due today, so they come first.
+  const pool = S.tasks.filter(t => !t.done).map(t => ({
+    id: t.id, dl: t.deadline < tdy ? tdy : t.deadline, pr: PRIO[t.priority] ?? 1, need: remainingMin(t), overdue: t.deadline < tdy
+  }));
+  const blocks = [];
+  for (let d = 0; d < 7; d++) {
+    const date = addDays(now, d), ds = ymd(date), wd = weekday(date);
+    // Busy times: classes (plus a short buffer after each), and on day 0 the time that has already passed.
+    const busy = S.classes.filter(c => +c.day === wd).map(c => [toMin(c.start), toMin(c.end) + st.brk]);
+    if (d === 0) busy.push([0, Math.ceil((now.getHours() * 60 + now.getMinutes()) / 5) * 5]);
+    busy.sort((a, b) => a[0] - b[0]);
+    // Free gaps inside the study window
+    const gaps = []; let cur = ws;
+    for (const [s, e] of busy) { if (s > cur) gaps.push([cur, Math.min(s, we)]); cur = Math.max(cur, e); if (cur >= we) break; }
+    if (cur < we) gaps.push([cur, we]);
+    // Fill the gaps, most urgent deadline first, without going over the daily limit
+    let used = 0; const capMin = st.maxDaily * 60;
+    for (const [gs, ge] of gaps) {
+      let t = gs;
+      while (ge - t >= MIN_BLOCK && capMin - used >= MIN_BLOCK) {
+        const cands = pool.filter(p => p.need > 0 && p.dl >= ds);
+        if (!cands.length) break;
+        cands.sort((a, b) => a.dl.localeCompare(b.dl) || a.pr - b.pr || b.need - a.need);   // deadline, then priority, then biggest job
+        let pick = cands[0];
+        const last = blocks[blocks.length - 1]; // variety: avoid the same task twice in a row if another is equally urgent
+        if (last && last.date === ds && last.taskId === pick.id && cands[1] && cands[1].dl === pick.dl && cands[1].pr === pick.pr) pick = cands[1];
+        const len = Math.min(st.block, ge - t, capMin - used, Math.max(pick.need, MIN_BLOCK));
+        blocks.push({ date: ds, start: t, end: t + len, taskId: pick.id });
+        pick.need -= len; used += len; t += len + st.brk;
+      }
+    }
+  }
+  const warnings = [];
+  pool.forEach(p => {
+    const t = taskById(p.id);
+    if (p.overdue) warnings.push(`“${t.title}” is overdue, so it was scheduled first.`);
+    if (remainingMin(t) === 0) warnings.push(`“${t.title}” has used up its estimated ${fmtMin(t.hours * 60)}. Mark it done, or raise its estimate if you need more time.`);
+    else if (p.need > 0 && p.dl <= lastDay) warnings.push(`“${t.title}” still needs ${fmtMin(p.need)} that doesn’t fit before its deadline. Raise your max study hours per day or widen your study window.`);
+  });
+  S.plan = { from: tdy, blocks, warnings };
+}
+function nextBlock() {
+  const nm = nowMin();
+  return (S.plan?.blocks || []).find(b => b.date === today() && b.end > nm && taskById(b.taskId));
+}
+
+/* ---------- 2. FLASHCARDS (Leitner system) ---------- */
+const INTERVALS = [1, 3, 7, 14, 30]; // days until the next review after a correct answer from box 1..5
+function gradeCard(card, ok) {
+  if (ok) { const iv = INTERVALS[card.box - 1]; card.box = Math.min(5, card.box + 1); card.due = ymd(addDays(new Date(), iv)); }
+  else { card.box = 1; card.due = today(); }
+  S.reviews[today()] = (S.reviews[today()] || 0) + 1;
+  save();
+}
+const dueCards = sid => S.cards.filter(c => c.due <= today() && (!sid || c.subjectId === sid));
+
+/* ---------- 3. PASTE NOTES → CARDS ---------- */
+const SEPS = ['\t', ' :: ', ' — ', ' – ', ' - ', ' = ', ' -> ', ' => '];
+function parseNotes(text) {
+  const out = [];
+  const lines = text.split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•▪◦]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i];
+    const q = L.match(/^(?:q|question)\s*[:.]\s*(.+)$/i);                       // Q: ... / A: ...
+    if (q) {
+      const a = lines[i + 1] && lines[i + 1].match(/^(?:a|ans|answer)\s*[:.]\s*(.+)$/i);
+      if (a) { out.push({ front: q[1], back: a[1], how: 'Q/A pair' }); i++; continue; }
+    }
+    let hit = false;
+    for (const sp of SEPS) {                                                     // term - definition
+      const k = L.indexOf(sp);
+      if (k > 0 && k < L.length - sp.length) { out.push({ front: L.slice(0, k).trim(), back: L.slice(k + sp.length).trim(), how: 'term / definition' }); hit = true; break; }
+    }
+    if (hit) continue;
+    const c = L.match(/^([^:]{1,80}):(?!\d)\s*(.+)$/);                              // term: definition (not times like 8:30)
+    if (c && !/^https?$/i.test(c[1])) { out.push({ front: c[1].trim(), back: c[2].trim(), how: 'term / definition' }); continue; }
+    for (const s0 of (L.match(/[^.!?]+[.!?]?/g) || [L])) {                        // "X is Y." sentences
+      const s = s0.trim();
+      const m = s.match(/^(.{2,60}?)\s+(is called|are called|refers to|means|is|are|was|were)\s+(.{3,})$/i);
+      if (!m) continue;
+      const term = m[1].replace(/^(The|A|An)\s/, w => w.toLowerCase()), v = m[2].toLowerCase(), plural = /^(are|were|are called)$/.test(v);
+      let front;
+      if (v.includes('called')) front = `What ${plural ? 'are' : 'is'} ${term} called?`;
+      else if (v === 'refers to') front = `What does ${term} refer to?`;
+      else if (v === 'means') front = `What does ${term} mean?`;
+      else front = `What ${plural ? 'are' : (v === 'was' ? 'was' : 'is')} ${term}?`;
+      out.push({ front, back: cap(m[3].replace(/[.!?]$/, '')), how: 'sentence' });
+    }
+  }
+  return out.filter(c => c.front && c.back);
+}
+
+/* ---------- 4. STUDY METHOD COACH ---------- */
+const METHODS = {
+  spaced:   { icon: 'refresh', tone: '',       name: 'Spaced repetition', what: 'Review at growing intervals (1, 3, 7, 14, 30 days), right before you would forget.', why: 'Each review strengthens long-term memory. It works better than cramming.' },
+  recall:   { icon: 'sparkle', tone: 'copper', name: 'Active recall', what: 'Test yourself instead of re-reading: hide the answer and try to retrieve it.', why: 'Pulling information out of memory builds it more than reading it again.' },
+  pomodoro: { icon: 'timer',   tone: 'blue',   name: 'Pomodoro', what: 'Focus in timed blocks with short breaks, and take a long break every 4 rounds.', why: 'It makes starting easier and keeps fatigue down.' },
+  feynman:  { icon: 'chat',    tone: 'green',  name: 'Feynman technique', what: 'Explain the topic in plain words as if teaching a classmate.', why: 'The parts you can’t explain show you exactly what to re-learn.' },
+  practice: { icon: 'target',  tone: 'copper', name: 'Practice + interleaving', what: 'Solve problems from mixed topics instead of one type at a time.', why: 'It trains you to choose the right method, like in a real exam.' }
+};
+function recommend(type, days, focus) {
+  const r = { methods: [], pomo: { focus: 25, short: 5 }, tools: [] };
+  if (type === 'memorization') { r.methods = ['spaced', 'recall']; r.tools = ['cards', 'paste']; }
+  else if (type === 'problem') { r.methods = ['practice', 'recall']; r.pomo = { focus: 50, short: 10 }; }
+  else { r.methods = ['feynman', 'recall']; r.tools = ['paste', 'cards']; }
+  r.methods.push('pomodoro');
+  if (focus === 'short') r.pomo = { focus: 15, short: 5 };
+  else if (focus === 'long' && type !== 'problem') r.pomo = { focus: 45, short: 10 };
+  if (days === null) r.tip = 'No deadline yet for this subject. Add a task with a deadline to get a sharper plan.';
+  else if (days <= 2) r.tip = `Deadline ${days <= 0 ? 'is today' : 'in ' + plural(days, 'day')}: don’t re-read everything. Do active recall on what you miss most (Box 1–2 cards), and get enough sleep.`;
+  else if (days <= 7) r.tip = `${days} days left: study a little every day. Clear your due flashcards daily and do at least one focus block for this subject.`;
+  else r.tip = `${days} days left: you have time, so spread it out. Open your cards daily and let spaced repetition do the heavy lifting.`;
+  return r;
+}
+
+/* ---------- 5. XP AND LEVELS ---------- */
+const LEVEL_NAMES = ['Plankton', 'Shrimplet', 'Shrimp', 'Jazz Shrimp', 'Bandleader', 'Legend'];
+const xpTotal = () => Math.round(sum(S.sessions, 'minutes')) + Object.values(S.reviews).reduce((a, b) => a + b, 0) * 2 + S.tasks.filter(t => t.done).length * 20 + (S.xpBank || 0);   // xpBank keeps XP from completed tasks you cleared or deleted
+const xpFor = L => 50 * L * (L - 1);              // XP needed for level L: 0, 100, 300, 600, 1000…
+const levelFor = xp => { let L = 1; while (xp >= xpFor(L + 1)) L++; return L; };
+const levelName = L => LEVEL_NAMES[Math.min(L, LEVEL_NAMES.length) - 1];
+function calcStreak() {
+  const active = ds => S.sessions.some(s => s.date === ds) || (S.reviews[ds] || 0) > 0;
+  let d = new Date(), n = 0;
+  if (!active(ymd(d))) d = addDays(d, -1);
+  while (active(ymd(d))) { n++; d = addDays(d, -1); }
+  return n;
+}
+const activeToday = () => S.sessions.some(s => s.date === today()) || (S.reviews[today()] || 0) > 0;
+const overdueTasks = () => S.tasks.filter(t => !t.done && t.deadline < today());
+
+/* ---------- 6. DAILY MOTIVATIONAL QUOTES ---------- */
+const STUDY_QUOTES = [
+  { text: 'Small focus blocks beat last-minute all-nighters every single time.', author: 'StudyFlow Note' },
+  { text: 'You do not have to finish the whole syllabus tonight—just finish the next honest block.', author: 'Scampi' },
+  { text: 'Understanding one concept deeply saves three hours of re-reading later.', author: 'Study Coach' },
+  { text: 'Consistency on ordinary days is what makes exam week calm.', author: 'StudyFlow Note' },
+  { text: 'Start messy, get a rough draft or first solve down, then refine.', author: 'Study Coach' },
+  { text: 'A real break with water and a stretch resets your brain; scrolling just drains it.', author: 'Scampi' },
+  { text: 'Active recall feels harder in the moment because your brain is actually building the path.', author: 'StudyFlow Note' },
+  { text: 'One solved problem at a time—momentum comes after you begin, not before.', author: 'Scampi' }
+];
+
+function dailyQuoteIndex(offset = 0) {
+  const parts = today().split('-').map(Number);
+  const seed = (parts[0] || 2026) * 372 + (parts[1] || 1) * 31 + (parts[2] || 1);
+  const custom = Array.isArray(S?.quotes) ? S.quotes : [];
+  const poolSize = STUDY_QUOTES.length + custom.length;
+  if (!poolSize) return 0;
+  return (((seed + offset) % poolSize) + poolSize) % poolSize;
+}
+
+function currentQuote(offset = 0) {
+  const custom = Array.isArray(S?.quotes) ? S.quotes : [];
+  const pool = [...STUDY_QUOTES, ...custom];
+  if (!pool.length) return { text: 'One focused block at a time.', author: 'Scampi' };
+  return pool[dailyQuoteIndex(offset)];
+}

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="StudyFlow: a study planner with an auto timetable, focus timer, flashcards and a study buddy.">
+  <title>StudyFlow – Study Planner</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦐</text></svg>">
+  <meta name="referrer" content="strict-origin-when-cross-origin"> <!-- YouTube needs to know which site embeds it -->
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Coffee-shop background scene (drawn by js/scene.js) -->
+  <div id="scene" aria-hidden="true"></div>
+
+  <!-- Sidebar navigation (filled in by js/views.js) -->
+  <nav id="nav" class="no-print" aria-label="Main navigation"></nav>
+
+  <main>
+    <!-- Top bar: clock, storage status, music, Do Not Disturb, theme toggle -->
+    <header id="topbar" class="topbar no-print"></header>
+    <!-- The current page is drawn here -->
+    <div id="view" aria-live="polite"></div>
+  </main>
+
+  <!-- Scampi the shrimp (floating study buddy + chat) -->
+  <div id="buddy" class="no-print"></div>
+  <!-- YouTube mini player (YouTube's rules require the player to stay visible while it plays) -->
+  <div id="ytDock" class="ytdock no-print" hidden>
+    <div class="yt-head"><span>YouTube · looping</span><button class="btn icon" data-action="ytClose" title="Stop and close">✕</button></div>
+    <div id="ytHost"></div>
+  </div>
+  <div id="toasts" role="status"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+  <input type="file" id="musicFile" accept="audio/*" hidden>
+  <audio id="ownAudio" loop preload="none"></audio>
+
+  <!-- Scripts load in order. Classic scripts (not modules) so the app also works
+       when index.html is opened directly from a folder, without the server. -->
+  <script src="js/utils.js"></script>   <!-- helpers, dates, icons -->
+  <script src="js/store.js"></script>   <!-- data layer: Python back end or localStorage -->
+  <script src="js/logic.js"></script>   <!-- scheduler, spaced repetition, notes parser, method coach, XP -->
+  <script src="js/timer.js"></script>   <!-- Pomodoro timer + Do Not Disturb -->
+  <script src="js/music.js"></script>   <!-- YouTube loop, generated jazz, or your own music file -->
+  <script src="js/mascot.js"></script>  <!-- Scampi: drawing, moods, voice, chat -->
+  <script src="js/scene.js"></script>   <!-- coffee-shop background drawing -->
+  <script src="js/game.js"></script>    <!-- Scampi's Coffee Rush break mini-game -->
+  <script src="js/views.js"></script>   <!-- every page of the app -->
+  <script src="js/app.js"></script>     <!-- events, actions, sample data, start-up -->
+</body>
+</html>
