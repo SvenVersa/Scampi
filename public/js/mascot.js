@@ -61,8 +61,8 @@ function mascotLine() {
   const od = overdueTasks(), nb = nextBlock(), due = dueCards().length, st = calcStreak();
   if (!S.subjects.length) return { text: `Hey, I’m ${mascotName()}! Type your first task in the box below, and I’ll start planning your week.`, act: { label: 'Set up subjects', action: 'tab', tab: 'tasks' } };
   if (od.length) return { text: `“${od[0].title}” is overdue. Let’s tackle it first. One focus session is a great start.`, act: { label: 'Start focusing', action: 'focusTask', id: od[0].id } };
-  const yawn = !activeToday() ? '*Yawn…* Wake me up with some studying! ' : '';
-  if (nb) { const tk = taskById(nb.taskId); return { text: `${yawn}Next up at ${fmt12(nb.start)}: “${tk.title}”. You’ve got this!`, act: { label: 'Start this session', action: 'focusTask', id: tk.id } }; }
+  const yawn = !activeToday() ? 'Yawn… Wake me up with some studying! ' : '';
+  if (nb) { const tk = taskById(nb.taskId), inNow = nb.start <= nowMin(); return { text: inNow ? `${yawn}You’re in a study block until ${fmt12(nb.end)}: “${tk.title}”. Keep going!` : `${yawn}Next up at ${fmt12(nb.start)}: “${tk.title}”. You’ve got this!`, act: { label: 'Start this session', action: 'focusTask', id: tk.id } }; }
   if (due) return { text: `${yawn}You have ${plural(due, 'card')} due. That’s about ${Math.max(1, Math.ceil(due * 10 / 60))} min. Quick win?`, act: { label: `Review ${plural(due, 'card')}`, action: 'chatReview' } };
   if (st && !activeToday()) return { text: `Your ${st}-day streak is on the line! One focus session keeps it alive.`, act: { label: 'Start a 15-min session', action: 'quickFocus' } };
   return { text: 'You’re all caught up! Add a new task, or make some flashcards from your notes.', act: { label: 'Paste notes', action: 'recoPaste' } };

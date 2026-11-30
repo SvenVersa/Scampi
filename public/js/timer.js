@@ -44,10 +44,11 @@ function pomoComplete() {
   const p = S.settings.pomo;
   if (p.chime && (!isDND() || S.settings.dnd.chime)) chime();
   if (P.mode === 'focus') {
+    const xpGain = Math.max(1, Math.round(P.total / 60));
     logFocus(P.total); P.cycle++;
     if (S.settings.dnd.byFocus) setDND(false);
     pomoSet(P.cycle % p.every === 0 ? 'long' : 'short');
-    say(`Focus session done! +${Math.max(1, Math.round(P.total / 60))} XP. Time for a break.`);
+    say(`Focus session done! +${xpGain} XP. Time for a break.`);
     if (p.autoBreak) startTimer();
   } else {
     pomoSet('focus');

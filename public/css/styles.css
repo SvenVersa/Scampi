@@ -15,9 +15,9 @@
 [data-theme=daylight]{
   --bg:#f6f0e5; --bg-glow1:rgba(217,164,65,.16); --bg-glow2:rgba(196,106,61,.08);
   --panel:#fffcf6; --panel2:#f4ecdf; --panel3:#ebe0cf;
-  --text:#2a2017; --muted:#7c6d5c; --border:#e6dac7; --border-strong:#d6c6ad;
-  --accent:#b07a22; --accent-hi:#c98f2c; --accent-dk:#7d5413; --accent-soft:rgba(176,122,34,.12); --on-accent:#fffaf0;
-  --accent2:#b4552c; --ok:#3f8f4f; --ok-dk:#2d6b3a; --danger:#c2493a; --danger-dk:#92342a; --warn:#a8700f;
+  --text:#2a2017; --muted:#66584a; --border:#e6dac7; --border-strong:#d6c6ad;
+  --accent:#8a5a12; --accent-hi:#a36d1a; --accent-dk:#6b4410; --accent-soft:rgba(176,122,34,.12); --on-accent:#fffaf0;
+  --accent2:#b4552c; --ok:#2f7a3f; --ok-dk:#235c2e; --danger:#a83a2c; --danger-dk:#7e2a20; --warn:#85560a;
   --shadow:0 1px 2px rgba(60,40,20,.05),0 14px 34px -22px rgba(60,40,20,.35);
   --oak-1:#5b3b23; --oak-2:#3b2617; --side-text:#f6ead6; --side-muted:#d4bf9f; --side-hover:rgba(255,240,215,.08); --side-active:rgba(240,196,106,.2); --side-active-text:#ffd68a;
   color-scheme:light;
@@ -493,6 +493,13 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
   .hero{flex-direction:column-reverse;text-align:center;padding:22px}
   .hero .row{justify-content:center}
   .clock{display:none}
+  .hero .grow{flex:none;width:100%;min-width:0}
+  .hero .say{max-width:100%;text-align:left}
+  .hero-actions .quick{flex:1 1 100%;max-width:100%;flex-wrap:wrap;padding:6px}
+  .quick input{flex:1 1 calc(100% - 40px)}
+  .quick .btn{flex:1 1 100%}
+  .quick select{flex:1 1 40%;max-width:none}
+  .strip{grid-template-columns:1fr 1fr}
 }
 @media print{
   nav#nav,.no-print,#toasts,.buddy,.chat,.topbar{display:none!important}
@@ -501,3 +508,6 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
   .card{border:0;box-shadow:none;padding:0;background:none}
   .tt{min-width:0}
 }
+/* dashboard: trimmed Today list */
+.agenda .more{justify-content:flex-end;padding:8px 4px 0;border:0}
+.agenda .more a{color:var(--accent);font-weight:600}

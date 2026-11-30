@@ -95,13 +95,18 @@ function todayAgenda() {
 }
 function vDashboard() {
   const now = new Date(), h = now.getHours(), greet = h < 5 ? 'Late night session' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const line = mascotLine(), talking = Date.now() < BUDDY.talkingUntil, t = today(), nm = nowMin();
-  const done = S.tasks.filter(x => x.done).length, total = S.tasks.length, pct = total ? Math.round(done / total * 100) : 0;
+  const line = mascotLine(), t = today(), nm = nowMin();
   const focusToday = sum(S.sessions.filter(s => s.date === t), 'minutes'), goal = S.settings.dailyGoal || 60, gp = Math.min(100, Math.round(focusToday / goal * 100));
   const due = dueCards().length, streak = calcStreak();
-  const agenda = todayAgenda(), upcoming = pendingTasks().slice(0, 8);
-  const strip = (icon, cls, val, lbl, bar, act) => `<${act ? 'button' : 'div'} class="sv"${act ? ` data-action="${act}" data-tab="cards"` : ''}><span class="itile ${cls}">${ic(icon, 17, 2.2)}</span>
-    <div class="grow"><div class="v">${val}</div><div class="l">${lbl}</div>${bar !== undefined ? `<div class="bar" style="height:4px;margin-top:5px"><i style="width:${bar}%"></i></div>` : ''}</div></${act ? 'button' : 'div'}>`;
+  const agenda = todayAgenda(), upcoming = pendingTasks().slice(0, 3);
+  const strip = (icon, cls, val, lbl, bar, act, barH = 4) => `<${act ? 'button' : 'div'} class="sv"${act ? ` data-action="${act}" data-tab="cards"` : ''}><span class="itile ${cls}">${ic(icon, 17, 2.2)}</span>
+    <div class="grow"><div class="v">${val}</div><div class="l">${lbl}</div>${bar !== undefined ? `<div class="bar" style="height:${barH}px;margin-top:6px"><i style="width:${bar}%"></i></div>` : ''}</div></${act ? 'button' : 'div'}>`;
+  const nb = nextBlock(), nbTask = nb && taskById(nb.taskId);
+  const nextTile = nbTask
+    ? `<button class="sv" data-action="focusTask" data-id="${nbTask.id}" title="Start focusing on this"><span class="itile ${nb.start <= nm ? 'copper' : 'blue'}">${ic('play', 17, 2.2)}</span>
+        <div class="grow" style="min-width:0"><div class="v">${fmt12(nb.start)}<span class="muted"> – ${fmt12(nb.end)}</span></div><div class="l" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nb.start <= nm ? 'Now' : 'Next block'}: ${esc(nbTask.title)}</div></div></button>`
+    : strip('clock', '', '—', 'No study block left today');
+  const agendaLeft = agenda.filter(a => a.end > nm), agendaShown = agendaLeft.slice(0, 3), agendaMore = agendaLeft.length - agendaShown.length;
   return `<div class="page-fill">
   <div class="hero compact fade"><div class="grow">
       <div class="eyebrow">${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
@@ -109,34 +114,35 @@ function vDashboard() {
       ${mascotOn() ? `<div class="say"><b>${esc(mascotName())}:</b> ${esc(line.text)}</div>` : `<p class="sub" style="margin:6px 0 12px">${esc(line.text)}</p>`}
       <div class="row hero-actions"><form data-form="quick" class="quick" autocomplete="off">
         <span class="qi">${ic('plus', 17, 2.4)}</span>
-        <input name="title" placeholder="Add a task… e.g. Read chapter 3" required maxlength="80" aria-label="New task">
+        <input name="title" placeholder="Add a task (saved as 1 h, medium priority)" required maxlength="80" aria-label="New task. Saved as 1 hour, medium priority">
         <select name="due" aria-label="Due">${DUE_CHOICES.map(([v, l]) => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${S.subjects.length ? `<select name="subjectId" aria-label="Subject">${subjOptions(UI.taskSubject || S.subjects[0].id)}</select>` : ''}
-        <button class="btn primary sm">Add</button>
+        <button class="btn sm">Add</button>
       </form>
       ${P.running ? `<button class="btn" data-action="tab" data-tab="focus">${ic('timer', 15)} <b id="dashTime" style="font-variant-numeric:tabular-nums">${mmss(P.left)}</b> · ${MODE_LABEL[P.mode].toLowerCase()}</button>`
         : `<button class="btn primary" data-action="dashFocus">${ic('play', 15)} Start ${S.settings.pomo.focus}-min focus</button>`}
       ${mascotOn() ? `<button class="btn sm" data-action="toggleChat">${ic('chat', 15)} Talk</button>` : ''}
-      ${!S.tasks.length ? `<button class="btn sm" data-action="demo">${ic('sparkle', 15)} Try sample data</button>` : ''}</div></div>
-    ${mascotOn() ? `<div class="ms bob ${talking ? 'talking' : ''}">${shrimpSVG(mascotMood(), stage(), 118)}</div>` : ''}</div>
+</div></div>
+  </div>
   <div class="strip fade">
-    ${strip('clock', 'blue', fmtMin(focusToday) + `<span class="muted">/${fmtMin(goal)}</span>`, 'Focused today', gp)}
-    ${strip('check', '', done + `<span class="muted">/${total}</span>`, 'Tasks done', pct)}
-    ${strip('flame', 'copper', streak, (streak === 1 ? 'day' : 'days') + ' streak')}
+    ${strip('clock', 'blue', fmtMin(focusToday) + `<span class="muted">/${fmtMin(goal)}</span>`, gp >= 100 ? 'Daily goal reached' : `Focused today · ${fmtMin(goal - focusToday)} to go`, gp, undefined, 10)}
+    ${nextTile}
+    ${strip('flame', 'copper', streak, 'day streak')}
     ${strip('cards', 'green', due, due ? 'cards to review' : 'cards due', undefined, due ? 'chatReview' : 'tab')}
   </div>
   <div class="dash fill mt fade">
     <div class="card col"><div class="row between"><h2>${ic('calendar', 17)} Today</h2><a href="#" data-action="tab" data-tab="timetable" class="small">Full week →</a></div>
-      <ul class="agenda scroll">${agenda.map(a => { const past = a.end <= nm, nowOn = a.start <= nm && nm < a.end;
+      <ul class="agenda">${agendaShown.map(a => { const past = a.end <= nm, nowOn = a.start <= nm && nm < a.end;
         return `<li class="${past ? 'past' : ''} ${nowOn ? 'now' : ''}"><div class="tm">${fmt12(a.start)}<small>${fmt12(a.end)}</small></div><span class="ab" style="background:${a.color}"></span>
           <div class="grow"><div class="t">${esc(a.title)}</div><div class="small muted">${esc(a.sub)}${nowOn ? ' · <b style="color:var(--accent)">Now</b>' : ''}</div></div>
           ${a.kind === 'study' && !past ? `<button class="btn sm" data-action="focusTask" data-id="${a.id}">${ic('play', 13)} Focus</button>` : ''}</li>`; }).join('')
-        || `<li class="empty-box">${ic('coffee', 30, 1.6)}<b>Nothing scheduled today</b><span class="small muted">Add a task above, then put your classes in the Timetable. StudyFlow fills the free time for you.</span><button class="btn sm" data-action="tab" data-tab="timetable">${ic('calendar', 14)} Add classes</button></li>`}</ul></div>
+        || (agenda.length ? `<li class="empty-box">${ic('check', 30, 1.6)}<b>Done for today</b><span class="small muted">Everything on today’s timetable is behind you. Nice work.</span></li>` : '')
+        || `<li class="empty-box">${ic('coffee', 30, 1.6)}<b>Nothing scheduled today</b><span class="small muted">Add a task above, then put your classes in the Timetable. StudyFlow fills the free time for you.</span><button class="btn sm" data-action="tab" data-tab="timetable">${ic('calendar', 14)} Add classes</button></li>`}${agendaMore > 0 ? `<li class="more"><a href="#" data-action="tab" data-tab="timetable" class="small">+${agendaMore} more today →</a></li>` : ''}</ul></div>
     <div class="card col"><div class="row between"><h2>${ic('tasks', 17)} Up next</h2><a href="#" data-action="tab" data-tab="tasks" class="small">All tasks →</a></div>
       <ul class="list scroll">${upcoming.map(tk => { const s = subj(tk.subjectId) || {};
         return `<li><input type="checkbox" data-change="toggleTask" data-id="${tk.id}" aria-label="Mark ${esc(tk.title)} as done"><div class="grow"><div class="t">${tk.priority === 'high' ? `<span class="flag" title="High priority">${ic('flag', 12, 2.4)}</span>` : ''}${esc(tk.title)}</div><div class="small muted"><span class="dot" style="background:${s.color || '#999'};width:8px;height:8px;margin-right:5px"></span>${esc(s.name || '')} · ${fmtMin(remainingMin(tk))} left</div></div>${dueBadge(tk.deadline)}
           <button class="btn icon" data-action="focusTask" data-id="${tk.id}" title="Focus on this">${ic('play', 14)}</button></li>`; }).join('')
-        || `<li class="empty-box">${ic('check', 30, 1.6)}<b>No pending tasks</b><span class="small muted">Type one in the box at the top. It only needs a title.</span></li>`}</ul></div>
+        || `<li class="empty-box">${ic('check', 30, 1.6)}<b>No pending tasks</b><span class="small muted">Type one in the box at the top. It only needs a title.</span>${!S.tasks.length ? `<button class="btn sm" data-action="demo">${ic('sparkle', 14)} Try sample data</button>` : ''}</li>`}</ul></div>
   </div></div>`;
 }
 
@@ -528,7 +534,7 @@ function recoContext() {
   const pend = s ? pendingTasks().filter(t => t.subjectId === s.id) : [];
   const days = pend.length ? Math.max(0, daysBetween(today(), pend[0].deadline)) : null;
   const remaining = pend.reduce((a, t) => a + remainingMin(t), 0);
-  return { s, type, pend, days, remaining, plan: recommend(type, days, UI.recoFocus) };
+  return { s, type, pend, days, remaining, plan: recommend(type, days, UI.recoFocus, remaining) };
 }
 function vMethods() {
   const { s, type, days, remaining, plan } = recoContext();
@@ -542,7 +548,7 @@ function vMethods() {
   </div></div>
   <div class="card mt fade">
     <div class="row between"><h2 style="margin:0">Your plan for ${s ? esc(s.name) : TYPE_LABEL[type]}</h2><span class="badge">${TYPE_LABEL[type]}${days !== null ? ` · deadline in ${plural(days, 'day')}` : ''}</span></div>
-    <div class="grid g3 mt">${plan.methods.map(k => { const m = METHODS[k]; return `<div class="mcard">${mtile(k)}<div class="t" style="margin-top:10px">${m.name}</div><div class="small muted" style="margin-top:4px">${k === 'pomodoro' ? `Use ${plan.pomo.focus}-minute focus blocks with ${plan.pomo.short}-minute breaks.` : m.what}</div></div>`; }).join('')}</div>
+    <div class="grid g3 mt">${plan.methods.map(k => { const m = METHODS[k]; return `<div class="mcard">${mtile(k)}<div class="t" style="margin-top:10px">${m.name}</div><div class="small muted" style="margin-top:4px">${k === 'pomodoro' ? `Use ${plan.pomo.focus}-minute focus blocks with ${plan.pomo.short}-minute breaks.` : m.what}</div><div class="small" style="margin-top:6px"><b>Why:</b> ${esc(plan.reasons[k] || m.why)}</div></div>`; }).join('')}</div>
     <div class="tip">${ic('bulb', 18)}<span>${esc(plan.tip)}</span></div>
     ${remaining ? `<p style="margin:0 0 16px">You have about <b>${fmtMin(remaining)}</b> of work left in this subject, which is roughly <b>${plural(Math.ceil(remaining / plan.pomo.focus), 'focus session')}</b> of ${plan.pomo.focus} minutes.</p>` : ''}
     <div class="row"><button class="btn primary" data-action="applyReco">${ic('play', 15, 2.2)} Start a ${plan.pomo.focus}/${plan.pomo.short} focus session</button>
@@ -596,7 +602,7 @@ function vSettings() {
         <label class="f mt">Volume<input type="range" min="0" max="1" step="0.05" value="${st.music.volume}" data-input="musicVol"></label>
         <div class="mt"><b>Music source</b><div class="seg" style="margin-top:8px">${[['lounge', 'Midnight Lounge'], ['youtube', 'YouTube link']].map(([k, l]) => `<button class="${Music.track === k ? 'on' : ''}" data-action="musicTrack" data-id="${k}">${l}</button>`).join('')}</div></div>
         <label class="f mt">YouTube link (plays on loop)</label>${ytForm()}
-        <p class="small muted"><b>Midnight Lounge</b> is the default: an original slow-jazz track (electric piano, walking bass, brushed drums, vibraphone, vinyl crackle) that your browser plays live, so it needs no internet and no audio file. A real recording such as John Coltrane’s <i>Ballads</i> is copyrighted and can’t be shipped with the project. <b>YouTube</b> plays any link on loop through YouTube’s own player in the bottom-left corner, so it needs internet and the Python server; if it can’t play, StudyFlow switches back to Midnight Lounge.</p>`)}
+        <p class="small muted"><b>Midnight Lounge</b> is the built-in track and the fallback: an original slow-jazz track (electric piano, walking bass, brushed drums, vibraphone, vinyl crackle) that your browser plays live, so it needs no internet and no audio file. A real recording such as John Coltrane’s <i>Ballads</i> is copyrighted and can’t be shipped with the project. <b>YouTube</b> plays any link on loop through YouTube’s own player in the bottom-left corner, so it needs internet and the Python server; if it can’t play, StudyFlow switches back to Midnight Lounge.</p>`)}
       ${sec('dnd', 'bellOff', 'Do Not Disturb', `
         <p class="small muted" style="margin:-6px 0 10px">While Do Not Disturb is on, ${esc(mascotName())} stays quiet (messages wait until it ends) and non-essential pop-ups are hidden.</p>
         <div class="row between"><span><b>Status</b><div class="small muted">${isDND() ? (d.until ? 'On until ' + fmtClock(d.until) : 'On until you turn it off') : 'Off'}</div></span>

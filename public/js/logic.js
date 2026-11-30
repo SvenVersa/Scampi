@@ -87,7 +87,7 @@ function parseNotes(text) {
       if (k > 0 && k < L.length - sp.length) { out.push({ front: L.slice(0, k).trim(), back: L.slice(k + sp.length).trim(), how: 'term / definition' }); hit = true; break; }
     }
     if (hit) continue;
-    const c = L.match(/^([^:]{1,80}):(?!\d)\s*(.+)$/);                              // term: definition (not times like 8:30)
+    const c = L.match(/^([^:]{1,80}):(?!\d|\/\/)\s*(.+)$/);                              // term: definition (not times like 8:30)
     if (c && !/^https?$/i.test(c[1])) { out.push({ front: c[1].trim(), back: c[2].trim(), how: 'term / definition' }); continue; }
     for (const s0 of (L.match(/[^.!?]+[.!?]?/g) || [L])) {                        // "X is Y." sentences
       const s = s0.trim();
@@ -113,18 +113,40 @@ const METHODS = {
   feynman:  { icon: 'chat',    tone: 'green',  name: 'Feynman technique', what: 'Explain the topic in plain words as if teaching a classmate.', why: 'The parts you can’t explain show you exactly what to re-learn.' },
   practice: { icon: 'target',  tone: 'copper', name: 'Practice + interleaving', what: 'Solve problems from mixed topics instead of one type at a time.', why: 'It trains you to choose the right method, like in a real exam.' }
 };
-function recommend(type, days, focus) {
-  const r = { methods: [], pomo: { focus: 25, short: 5 }, tools: [] };
-  if (type === 'memorization') { r.methods = ['spaced', 'recall']; r.tools = ['cards', 'paste']; }
-  else if (type === 'problem') { r.methods = ['practice', 'recall']; r.pomo = { focus: 50, short: 10 }; }
-  else { r.methods = ['feynman', 'recall']; r.tools = ['paste', 'cards']; }
-  r.methods.push('pomodoro');
+function recommend(type, days, focus, work = 0) {
+  const r = { methods: [], pomo: { focus: 25, short: 5 }, tools: [], reasons: {} };
+  const crunch = days !== null && days <= 2, soon = days !== null && days > 2 && days <= 7;
+  const capacity = days === null ? Infinity : Math.max(1, days) * (S.settings.maxDaily || 4) * 60;
+  const heavy = work > capacity;                    // more work left than your daily limit allows before the deadline
+  // 1) Which methods: depends on the subject type and how much time is left
+  if (type === 'memorization') r.methods = crunch ? ['recall', 'pomodoro'] : ['spaced', 'recall', 'pomodoro'];
+  else if (type === 'problem') r.methods = crunch || soon ? ['practice', 'recall', 'pomodoro'] : ['practice', 'feynman', 'pomodoro'];
+  else r.methods = crunch ? ['recall', 'pomodoro'] : soon ? ['feynman', 'recall', 'pomodoro'] : ['feynman', 'spaced', 'recall'];
+  if (type === 'memorization') r.tools = ['cards', 'paste']; else if (type !== 'problem') r.tools = ['paste', 'cards'];
+  // 2) Block lengths
+  if (type === 'problem') r.pomo = { focus: 50, short: 10 };
   if (focus === 'short') r.pomo = { focus: 15, short: 5 };
   else if (focus === 'long' && type !== 'problem') r.pomo = { focus: 45, short: 10 };
+  if (heavy && focus !== 'short') r.pomo = { focus: Math.max(r.pomo.focus, 50), short: 10 };
+  // 3) Why each one is recommended, using the numbers
+  const left = work ? ` About ${fmtMin(work)} of work is left.` : '';
+  const when = days === null ? 'with no deadline set' : days <= 0 ? 'with the deadline today' : `with ${plural(days, 'day')} left`;
+  r.reasons = {
+    spaced: days !== null && days < 3 ? 'Too little time for long gaps, so only the 1-day box helps.'
+      : `${days === null ? 'No deadline yet, so' : `${plural(days, 'day')} is enough for`} the 1-3-7-day gaps to lock cards into long-term memory.`,
+    recall: crunch ? `${when[0].toUpperCase() + when.slice(1)}, testing yourself finds the gaps faster than re-reading.` + left
+      : 'Retrieving answers from memory builds recall far more than re-reading the same notes.',
+    pomodoro: heavy ? `${left.trim()} That is more than your daily limit allows before the deadline, so keep ${r.pomo.focus}-minute blocks tight.`
+      : `Timed blocks keep you starting and rested ${when}.`,
+    feynman: 'Explaining it in plain words shows which parts you do not really understand yet.',
+    practice: crunch ? `${when[0].toUpperCase() + when.slice(1)}, do timed mixed problems like the exam, not one type at a time.`
+      : 'Mixing problem types trains you to pick the right method, as in the real exam.'
+  };
   if (days === null) r.tip = 'No deadline yet for this subject. Add a task with a deadline to get a sharper plan.';
-  else if (days <= 2) r.tip = `Deadline ${days <= 0 ? 'is today' : 'in ' + plural(days, 'day')}: don’t re-read everything. Do active recall on what you miss most (Box 1–2 cards), and get enough sleep.`;
-  else if (days <= 7) r.tip = `${days} days left: study a little every day. Clear your due flashcards daily and do at least one focus block for this subject.`;
-  else r.tip = `${days} days left: you have time, so spread it out. Open your cards daily and let spaced repetition do the heavy lifting.`;
+  else if (heavy) r.tip = `${days <= 0 ? 'Deadline is today' : plural(days, 'day') + ' left'} but about ${fmtMin(work)} of work remains, more than ${fmtMin(capacity)} of study capacity. Start with the highest-value topics and raise your max study hours per day.`;
+  else if (days <= 2) r.tip = `Deadline ${days <= 0 ? 'is today' : 'in ' + plural(days, 'day')}: don’t re-read everything. ${type === 'problem' ? 'Redo the problems you got wrong, under time' : 'Do active recall on what you miss most (Box 1–2 cards)'}, and get enough sleep.`;
+  else if (days <= 7) r.tip = `${days} days left: study a little every day. ${type === 'problem' ? 'Solve a few mixed problems daily' : 'Clear your due flashcards daily'} and do at least one focus block for this subject.`;
+  else r.tip = `${days} days left: you have time, so spread it out. ${type === 'problem' ? 'Mix problem types and revisit old ones every few days' : 'Open your cards daily and let spaced repetition do the heavy lifting'}.`;
   return r;
 }
 

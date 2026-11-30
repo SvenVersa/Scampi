@@ -266,7 +266,7 @@ const C = {
   pomoTask: el => { P.taskId = el.value; persistTimer(); },
   pomoSetting: el => {
     const k = el.dataset.k, v = +el.value; if (!(v > 0)) return render();
-    S.settings.pomo[k] = k === 'every' ? Math.max(2, Math.round(v)) : v; save();
+    S.settings.pomo[k] = k === 'every' ? Math.min(10, Math.max(2, Math.round(v))) : Math.min({ focus: 120, short: 60, long: 60 }[k] || 120, v); save();
     if (!P.running && P.left === P.total && (k === P.mode) && !(P.preset && P.preset[k])) pomoSet(P.mode);
     render();
   },
