@@ -152,7 +152,10 @@ function recommend(type, days, focus, work = 0) {
 
 /* ---------- 5. XP AND LEVELS ---------- */
 const LEVEL_NAMES = ['Plankton', 'Shrimplet', 'Shrimp', 'Jazz Shrimp', 'Bandleader', 'Legend'];
-const xpTotal = () => Math.round(sum(S.sessions, 'minutes')) + Object.values(S.reviews).reduce((a, b) => a + b, 0) * 2 + S.tasks.filter(t => t.done).length * 20 + (S.xpBank || 0);   // xpBank keeps XP from completed tasks you cleared or deleted
+/* A finished task is worth 20 XP, but only if it existed for 10+ minutes, so creating and instantly ticking tasks can't farm XP.
+   Older tasks with no timestamps count as before. */
+const taskXp = t => t.done && (!t.doneAt || !t.created || t.doneAt - t.created >= 600000) ? 20 : 0;
+const xpTotal = () => Math.round(sum(S.sessions, 'minutes')) + Object.values(S.reviews).reduce((a, b) => a + b, 0) * 2 + sum(S.tasks.map(t => ({ x: taskXp(t) })), 'x') + (S.xpBank || 0);   // xpBank keeps XP from completed tasks you cleared or deleted
 const xpFor = L => 50 * L * (L - 1);              // XP needed for level L: 0, 100, 300, 600, 1000…
 const levelFor = xp => { let L = 1; while (xp >= xpFor(L + 1)) L++; return L; };
 const levelName = L => LEVEL_NAMES[Math.min(L, LEVEL_NAMES.length) - 1];

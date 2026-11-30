@@ -46,8 +46,8 @@ const A = {
   cancelGradeEdit: () => { UI.editGrade = ''; render(); },
   undo: () => undo(),
   delSubject: el => {
-    const s = subj(el.dataset.id), n = S.tasks.filter(t => t.subjectId === s.id).length, c = S.cards.filter(x => x.subjectId === s.id).length;
-    if ((n || c) && !confirm(`Delete “${s.name}”? This also deletes its ${n} task(s) and ${c} flashcard(s).`)) return;
+    const s = subj(el.dataset.id), n = S.tasks.filter(t => t.subjectId === s.id).length, c = S.cards.filter(x => x.subjectId === s.id).length, g = S.grades.filter(x => x.subjectId === s.id).length;
+    if ((n || c || g) && !confirm(`Delete “${s.name}”? This also deletes its ${plural(n, 'task')}, ${plural(c, 'flashcard')} and ${g === 1 ? '1 grade entry' : g + ' grade entries'}. Your focus history stays.`)) return;
     snapshot();
     S.subjects = S.subjects.filter(x => x.id !== s.id); S.tasks = S.tasks.filter(t => t.subjectId !== s.id); S.cards = S.cards.filter(x => x.subjectId !== s.id);
     S.grades = S.grades.filter(g => g.subjectId !== s.id);
@@ -55,7 +55,7 @@ const A = {
     if (UI.gradeSubject === s.id) UI.gradeSubject = '';
     commit(true); toast(`Deleted ${s.name}`, { undo: true });
   },
-  delTask: el => { snapshot(); const t = taskById(el.dataset.id); if (t.done) S.xpBank += 20; S.tasks = S.tasks.filter(x => x.id !== t.id); if (P.taskId === t.id) P.taskId = ''; commit(true); toast(`Deleted “${t.title}”`, { undo: true }); },
+  delTask: el => { snapshot(); const t = taskById(el.dataset.id); S.xpBank += taskXp(t); S.tasks = S.tasks.filter(x => x.id !== t.id); if (P.taskId === t.id) P.taskId = ''; commit(true); toast(`Deleted “${t.title}”`, { undo: true }); },
   delClass: el => { snapshot(); S.classes = S.classes.filter(c => c.id !== el.dataset.id); commit(true); toast('Class removed', { undo: true }); },
   delCard: el => { snapshot(); S.cards = S.cards.filter(c => c.id !== el.dataset.id); commit(); toast('Card deleted', { undo: true }); },
   delGrade: el => { snapshot(); S.grades = S.grades.filter(g => g.id !== el.dataset.id); commit(); toast('Grade entry removed', { undo: true }); },
@@ -63,7 +63,7 @@ const A = {
   pickSubject: el => { const id = el.dataset.id; UI.taskSubject = UI.taskSubject === id ? '' : id; render(); },
   clearDone: () => {
     const n = S.tasks.filter(t => t.done).length; if (!n) return;
-    snapshot(); S.xpBank += n * 20; S.tasks = S.tasks.filter(t => !t.done); commit(true); toast(`Cleared ${plural(n, 'completed task')}`, { undo: true });
+    snapshot(); S.xpBank += sum(S.tasks.map(t => ({ x: taskXp(t) })), 'x'); S.tasks = S.tasks.filter(t => !t.done); commit(true); toast(`Cleared ${plural(n, 'completed task')}`, { undo: true });
   },
   delStep: el => { const t = taskById(el.dataset.id); t.steps = t.steps.filter(s => s.id !== el.dataset.step); commit(); },
   dashFocus: () => {
@@ -164,13 +164,14 @@ const A = {
 
 /* ---------- Form submits ---------- */
 const F = {
-  subject: d => { S.subjects.push({ id: uid(), name: d.name.trim(), color: d.color, type: d.type, exam: '' }); commit(); toast(`Added ${d.name.trim()}`); },
+  subject: d => { const name = (d.name || '').trim(); if (!name) return err('Give the subject a name'); S.subjects.push({ id: uid(), name, color: d.color, type: d.type, exam: d.exam || '' }); commit(); toast(`Added ${name}`); },
   editSubject: (d, f) => { const s = subj(f.dataset.id); Object.assign(s, { name: d.name.trim() || s.name, color: d.color, type: d.type, exam: d.exam || '' }); UI.editSubject = ''; commit(true); toast('Subject updated'); },
   task: d => {
-    const h = +d.hours; if (!(h > 0)) return err('Estimated hours must be more than 0');
+    const h = +d.hours; if (!(d.title || '').trim()) return err('Give the task a title'); if (!(h > 0)) return err('Estimated hours must be more than 0');
     S.tasks.push(newTask(d.title, d.subjectId, d.deadline, h, d.priority)); commit(true); toast('Task added. Timetable updated.');
   },
   quick: d => {
+    if (!(d.title || '').trim()) return err('Type a task title first');
     let sid = d.subjectId;
     if (!sid || !subj(sid)) {
       let g = S.subjects.find(s => s.name === 'General');
@@ -187,6 +188,7 @@ const F = {
   },
   editTask: (d, f) => {
     const t = taskById(f.dataset.id), h = +d.hours; if (!(h > 0)) return err('Estimated hours must be more than 0');
+    if (d.subjectId !== t.subjectId) S.sessions.forEach(s => { if (s.taskId === t.id) s.subjectId = d.subjectId; });   // keep the task's focus time with its new subject
     Object.assign(t, { title: d.title.trim() || t.title, subjectId: d.subjectId, deadline: d.deadline, hours: h, priority: d.priority || t.priority }); UI.editTask = ''; commit(true); toast('Task updated. Timetable rebuilt.');
   },
   grade: d => {
@@ -253,7 +255,7 @@ const F = {
 const C = {
   toggleTask: el => {
     const t = taskById(el.dataset.id); t.done = el.checked; t.doneAt = el.checked ? Date.now() : 0; commit(true);
-    if (t.done) say(pick(['Nice! One less thing on your plate. +20 XP', 'Done and dusted! That’s some smooth playing.', 'Look at you go! +20 XP']));
+    if (t.done) say(pick(['Nice! One less thing on your plate.', 'Done and dusted! That’s some smooth playing.', 'Look at you go!']) + (taskXp(t) ? ' +20 XP' : ''));
   },
   taskSubject: el => { UI.taskSubject = el.value; render(); },
   gradeSubject: el => { UI.gradeSubject = el.value; render(); },
@@ -309,6 +311,7 @@ document.addEventListener('submit', e => { const f = e.target.closest('form[data
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && C[el.dataset.change]) C[el.dataset.change](el, e); });
 document.addEventListener('input', e => { const el = e.target.closest('[data-input]'); if (el && I[el.dataset.input]) I[el.dataset.input](el, e); });
 document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[role=button][data-action]')) { e.preventDefault(); e.target.click(); }   // keyboard use of clickable cards
   if (e.key === 'Escape') {
     if (UI.musicOpen || UI.dndOpen) { UI.musicOpen = UI.dndOpen = false; renderTopbar(); }
     else if (BUDDY.open) A.closeChat();

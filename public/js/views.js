@@ -155,7 +155,7 @@ const prioOptions = sel => Object.entries(PRIO_LABEL).map(([k, v]) => `<option v
 const TASK_FILTERS = [['pending', 'Pending'], ['today', 'Due today'], ['week', 'This week'], ['overdue', 'Overdue'], ['done', 'Done'], ['all', 'All']];
 function filteredTasks() {
   const t = today(), wk = ymd(addDays(new Date(), 6)), q = (UI.taskQuery || '').trim().toLowerCase(), f = UI.taskFilter;
-  const ok = x => f === 'all' || (f === 'done' ? x.done : !x.done && (f === 'pending' || (f === 'today' && x.deadline <= t) || (f === 'week' && x.deadline <= wk) || (f === 'overdue' && x.deadline < t)));
+  const ok = x => f === 'all' || (f === 'done' ? x.done : !x.done && (f === 'pending' || (f === 'today' && x.deadline === t) || (f === 'week' && x.deadline >= t && x.deadline <= wk) || (f === 'overdue' && x.deadline < t)));
   const sorters = {
     deadline: byDeadline,
     priority: (a, b) => PRIO[a.priority] - PRIO[b.priority] || byDeadline(a, b),
@@ -171,7 +171,7 @@ function taskRow(t) {
     <label class="f grow" style="flex-basis:200px">Task<input name="title" value="${esc(t.title)}" required maxlength="80"></label>
     <label class="f">Subject<select name="subjectId">${subjOptions(t.subjectId)}</select></label>
     <label class="f">Deadline<input type="date" name="deadline" value="${t.deadline}" required></label>
-    <label class="f" style="width:90px">Est. hours<input type="number" name="hours" value="${t.hours}" min="0.5" max="100" step="0.5" required></label>
+    <label class="f" style="width:90px">Est. hours<input type="number" name="hours" value="${t.hours}" min="0.25" max="100" step="0.25" required></label>
     <label class="f">Priority<select name="priority">${prioOptions(t.priority)}</select></label>
     <button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancelEdit">Cancel</button></form></li>`;
   return `<li class="task ${open ? 'open' : ''} p-${t.priority}"><input type="checkbox" data-change="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Mark ${esc(t.title)} as done">
@@ -186,7 +186,7 @@ function taskRow(t) {
     ${open ? `<div class="detail">
       <div><h3>Steps</h3><ul class="steps-l">${t.steps.map(st => `<li><input type="checkbox" data-change="toggleStep" data-id="${t.id}" data-step="${st.id}" ${st.done ? 'checked' : ''}><span class="${st.done ? 'done-t' : ''}">${esc(st.text)}</span><button class="btn icon del" data-action="delStep" data-id="${t.id}" data-step="${st.id}" title="Remove step">${ic('x', 13)}</button></li>`).join('')}</ul>
         <form data-form="step" data-id="${t.id}" class="row" style="gap:6px"><input name="text" placeholder="Break it down: add a step" maxlength="80" required class="grow"><button class="btn sm">${ic('plus', 14, 2.4)} Add</button></form></div>
-      <div><h3>Notes</h3><textarea data-input="taskNotes" data-id="${t.id}" data-blur="1" rows="4" placeholder="Pages, links, what the teacher said…">${esc(t.notes)}</textarea></div>
+      <div><h3>Notes</h3><textarea data-input="taskNotes" data-id="${t.id}" rows="4" placeholder="Pages, links, what the teacher said…">${esc(t.notes)}</textarea></div>
     </div>` : ''}</li>`;
 }
 const taskListHTML = () => { const list = filteredTasks(); return list.map(taskRow).join('') || `<li class="empty-box">${ic('tasks', 28, 1.6)}<b>${UI.taskQuery ? 'No tasks match your search' : UI.taskFilter === 'done' ? 'Nothing completed yet' : 'No tasks here'}</b>${S.subjects.length && !UI.taskQuery ? '<span class="small muted">Add one with the form above.</span>' : ''}</li>`; };
@@ -198,7 +198,7 @@ function subjectCard(s) {
   const ts = S.tasks.filter(x => x.subjectId === s.id), dn = ts.filter(x => x.done).length, p = ts.length ? Math.round(dn / ts.length * 100) : 0;
   const mins = sum(S.sessions.filter(x => x.subjectId === s.id), 'minutes'), cards = S.cards.filter(c => c.subjectId === s.id).length;
   const next = ts.filter(x => !x.done).sort(byDeadline)[0], ex = s.exam ? daysBetween(today(), s.exam) : null;
-  return `<li class="subj ${UI.taskSubject === s.id ? 'sel' : ''}" style="--c:${s.color}" data-action="pickSubject" data-id="${s.id}">
+  return `<li class="subj ${UI.taskSubject === s.id ? 'sel' : ''}" style="--c:${s.color}" data-action="pickSubject" data-id="${s.id}" role="button" tabindex="0" aria-pressed="${UI.taskSubject === s.id}" aria-label="Show tasks for ${esc(s.name)}">
     <div class="row between" style="flex-wrap:nowrap"><div class="grow"><div class="t">${esc(s.name)}</div><div class="small muted">${TYPE_LABEL[s.type]}</div></div>
       ${ex !== null && ex >= 0 ? `<span class="badge ${ex <= 7 ? 'orange' : ''}" title="Exam ${s.exam}">${ex === 0 ? 'Exam today' : `Exam in ${plural(ex, 'day')}`}</span>` : ''}
       <button class="btn icon" data-action="editSubject" data-id="${s.id}" title="Edit">${ic('edit', 14)}</button>
@@ -212,15 +212,16 @@ function vTasks() {
   const doneN = S.tasks.length - pend.length, workLeft = sum(pend.map(x => ({ m: remainingMin(x) })), 'm');
   const chip = (icon, n, lbl, k, cls = '') => `<button class="sumchip ${cls} ${UI.taskFilter === k ? 'on' : ''}" data-action="taskFilter" data-k="${k}">${ic(icon, 18)}<b>${n}</b><span>${lbl}</span></button>`;
   return `<div class="page-fill">${header('Plan', 'Subjects &amp; Tasks', '')}
-  <div class="sumrow fade">${chip('tasks', pend.length, 'pending', 'pending')}${chip('calendar', pend.filter(x => x.deadline <= wk).length, 'due this week', 'week')}
+  <div class="sumrow fade">${chip('tasks', pend.length, 'pending', 'pending')}${chip('calendar', pend.filter(x => x.deadline >= t && x.deadline <= wk).length, 'due this week', 'week')}
     ${chip('alert', pend.filter(x => x.deadline < t).length, 'overdue', 'overdue', pend.some(x => x.deadline < t) ? 'warn' : '')}<div class="sumchip static">${ic('clock', 18)}<b>${fmtMin(workLeft)}</b><span>of work left</span></div></div>
   <div class="grid g-side fill mt fade">
     <div class="card col"><div class="row between"><h2>Subjects</h2>${UI.taskSubject ? `<button class="btn sm ghost" data-action="pickSubject" data-id="">Show all</button>` : ''}</div>
       <form data-form="subject" class="stack" style="gap:8px">
-        <input name="name" placeholder="New subject, e.g. Biology" required maxlength="40">
-        <div class="row" style="gap:8px;flex-wrap:nowrap"><input type="color" name="color" value="${nextColor()}" title="Subject color">
-        <select name="type" title="What kind of studying does this subject need?" class="grow">${typeOptions('memorization')}</select>
+        <input name="name" placeholder="New subject, e.g. Biology" required maxlength="40" aria-label="New subject name">
+        <div class="row" style="gap:8px;flex-wrap:nowrap"><input type="color" name="color" value="${nextColor()}" title="Subject color" aria-label="Subject color">
+        <select name="type" title="What kind of studying does this subject need?" aria-label="Kind of studying" class="grow">${typeOptions('memorization')}</select>
         <button class="btn primary" title="Add subject">${ic('plus', 15, 2.4)} Add</button></div>
+        <label class="f">Exam date (optional, the Method Coach counts down to it)<input type="date" name="exam" min="${t}"></label>
       </form>
       <ul class="subjs scroll mt">${S.subjects.map(subjectCard).join('') || `<li class="empty-box">${ic('book', 28, 1.6)}<b>No subjects yet</b><span class="small muted">Subjects group your tasks, set their color on the timetable, and tell the coach how to study them.</span></li>`}</ul>
     </div>
@@ -230,7 +231,7 @@ function vTasks() {
         <label class="f grow" style="flex-basis:200px">Task<input name="title" placeholder="e.g. Problem set 4" required maxlength="80"></label>
         <label class="f">Subject<select name="subjectId" required>${subjOptions(UI.taskSubject || S.subjects[0].id)}</select></label>
         <label class="f">Deadline<input type="date" name="deadline" value="${ymd(addDays(new Date(), 3))}" min="${t}" required></label>
-        <label class="f" style="width:84px">Est. hours<input type="number" name="hours" value="2" min="0.5" max="100" step="0.5" required></label>
+        <label class="f" style="width:84px">Est. hours<input type="number" name="hours" value="2" min="0.25" max="100" step="0.25" required></label>
         <label class="f">Priority<select name="priority">${prioOptions('med')}</select></label>
         <button class="btn primary">${ic('plus', 16, 2.4)} Add</button></form>`
         : '<p class="muted" style="margin:0">Add a subject on the left first, or use the quick-add box on the Dashboard.</p>'}
@@ -534,12 +535,15 @@ function recoContext() {
   const s = subj(UI.recoSubject) || S.subjects[0] || null;
   const type = s ? s.type : UI.recoType;
   const pend = s ? pendingTasks().filter(t => t.subjectId === s.id) : [];
-  const days = pend.length ? Math.max(0, daysBetween(today(), pend[0].deadline)) : null;
+  const taskDays = pend.length ? Math.max(0, daysBetween(today(), pend[0].deadline)) : null;
+  const examDays = s && s.exam && daysBetween(today(), s.exam) >= 0 ? daysBetween(today(), s.exam) : null;   // the exam date counts too
+  const days = taskDays === null ? examDays : examDays === null ? taskDays : Math.min(taskDays, examDays);
+  const viaExam = examDays !== null && days === examDays;
   const remaining = pend.reduce((a, t) => a + remainingMin(t), 0);
-  return { s, type, pend, days, remaining, plan: recommend(type, days, UI.recoFocus, remaining) };
+  return { s, type, pend, days, viaExam, remaining, plan: recommend(type, days, UI.recoFocus, remaining) };
 }
 function vMethods() {
-  const { s, type, days, remaining, plan } = recoContext();
+  const { s, type, days, viaExam, remaining, plan } = recoContext();
   const due = s ? dueCards(s.id).length : dueCards().length;
   const mtile = k => `<div class="itile ${METHODS[k].tone}">${ic(METHODS[k].icon, 20)}</div>`;
   return header('Study', 'Method Coach', 'Not sure how to study? Pick a subject. The coach checks what kind of subject it is, how close your next deadline is, and how long you can focus, then suggests a method and opens the right tool.') + `
@@ -549,7 +553,7 @@ function vMethods() {
     <label class="f grow">Your attention span<select data-change="recoFocus">${[['short', 'Short: I get distracted easily'], ['normal', 'Normal'], ['long', 'Long: I can focus for a while']].map(([k, v]) => `<option value="${k}" ${k === UI.recoFocus ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
   </div></div>
   <div class="card mt fade">
-    <div class="row between"><h2 style="margin:0">Your plan for ${s ? esc(s.name) : TYPE_LABEL[type]}</h2><span class="badge">${TYPE_LABEL[type]}${days !== null ? ` · deadline in ${plural(days, 'day')}` : ''}</span></div>
+    <div class="row between"><h2 style="margin:0">Your plan for ${s ? esc(s.name) : TYPE_LABEL[type]}</h2><span class="badge">${TYPE_LABEL[type]}${days !== null ? ` · ${viaExam ? 'exam' : 'deadline'} in ${plural(days, 'day')}` : ''}</span></div>
     <div class="grid g3 mt">${plan.methods.map(k => { const m = METHODS[k]; return `<div class="mcard">${mtile(k)}<div class="t" style="margin-top:10px">${m.name}</div><div class="small muted" style="margin-top:4px">${k === 'pomodoro' ? `Use ${plan.pomo.focus}-minute focus blocks with ${plan.pomo.short}-minute breaks.` : m.what}</div><div class="small" style="margin-top:6px"><b>Why:</b> ${esc(plan.reasons[k] || m.why)}</div></div>`; }).join('')}</div>
     <div class="tip">${ic('bulb', 18)}<span>${esc(plan.tip)}</span></div>
     ${remaining ? `<p style="margin:0 0 16px">You have about <b>${fmtMin(remaining)}</b> of work left in this subject, which is roughly <b>${plural(Math.ceil(remaining / plan.pomo.focus), 'focus session')}</b> of ${plan.pomo.focus} minutes.</p>` : ''}

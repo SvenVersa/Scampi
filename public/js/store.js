@@ -47,6 +47,12 @@ function merge(obj) {
   // whatever was the default back then (Midnight Lounge) — pull it forward to YouTube
   // once, so the fix applies without clearing data or re-picking it in the panel.
   if ((obj.version || 0) < 6 && o.settings.music.track === 'lounge') o.settings.music.track = 'youtube';
+  // Safety: keep only records with plain ids, and plain #rrggbb colours and known subject types,
+  // so a broken or hand-edited backup can't inject markup into the page.
+  const safeId = id => typeof id === 'string' && /^[\w-]+$/.test(id);
+  for (const k of ['subjects', 'tasks', 'classes', 'grades', 'cards']) o[k] = o[k].filter(x => x && safeId(x.id));
+  o.tasks.forEach(t => { t.steps = t.steps.filter(st => st && safeId(st.id)); });
+  o.subjects.forEach(s => { if (!/^#[0-9a-f]{6}$/i.test(s.color)) s.color = PALETTE[0]; if (!TYPE_LABEL[s.type]) s.type = 'reading'; });
   return o;
 }
 
@@ -97,7 +103,16 @@ window.addEventListener('pagehide', () => {
 /* Undo: take a snapshot before a delete, restore it on request. */
 let UNDO = null;
 const snapshot = () => { UNDO = JSON.stringify(S); };
-function undo() { if (!UNDO) return; S = merge(JSON.parse(UNDO)); UNDO = null; generatePlan(); save(); render(); toast('Restored', { important: true }); }
+/* Undo puts back only what was deleted. It never rolls back anything you did after the delete. */
+function undo() {
+  if (!UNDO) return;
+  const snap = merge(JSON.parse(UNDO)); UNDO = null;
+  for (const k of ['subjects', 'tasks', 'classes', 'grades', 'cards']) { const have = new Set(S[k].map(x => x.id)); snap[k].forEach(x => { if (!have.has(x.id)) S[k].push(x); }); }
+  const subs = new Set(S.subjects.map(s => s.id)), was = new Map(snap.classes.map(c => [c.id, c.subjectId]));
+  S.classes.forEach(c => { if (!c.subjectId && subs.has(was.get(c.id))) c.subjectId = was.get(c.id); });   // re-link classes of a restored subject
+  S.xpBank = Math.min(S.xpBank, snap.xpBank);
+  generatePlan(); save(); render(); toast('Restored', { important: true });
+}
 
 /* Lookups */
 const subj = id => S.subjects.find(s => s.id === id);
