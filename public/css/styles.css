@@ -389,20 +389,20 @@ main{padding-bottom:18px}
 .ph{margin-bottom:16px}
 
 /* ---------- Dashboard v4 ---------- */
-.hero.compact{padding:18px 26px;margin-bottom:14px}
-.hero.compact h1{font-size:31px;margin:2px 0 0}
-.hero.compact .say{margin:8px 0 10px;max-width:760px;padding:9px 14px}
+.hero.compact{padding:26px 32px 28px;margin-bottom:18px}
+.hero.compact h1{font-size:34px;margin:6px 0 2px}
+.hero.compact .say{margin:14px 0 20px;max-width:760px;padding:12px 18px;line-height:1.55}
 .page-fill .stat{padding:14px 18px}.page-fill .stat .num{font-size:26px}.page-fill .grid.g4{gap:14px}
 .dash.mt{margin-top:14px}.dash{gap:14px}
-.quick{display:flex;align-items:center;gap:8px;max-width:680px;background:var(--panel2);border:1px solid var(--border-strong);border-radius:14px;padding:5px 5px 5px 12px}
+.quick{display:flex;align-items:center;gap:10px;max-width:680px;background:var(--panel2);border:1px solid var(--border-strong);border-radius:14px;padding:7px 7px 7px 16px}
 .has-scene .quick{background:var(--glass2)}
 .quick:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
 .quick .qi{color:var(--accent);display:flex}
-.quick input{flex:1;border:0;background:none;padding:7px 4px;box-shadow:none!important}
+.quick input{flex:1;border:0;background:none;padding:10px 4px;box-shadow:none!important}
 .quick select{border:0;background:var(--panel3);padding:7px 9px;font-size:13px;max-width:150px}
 .dash{display:grid;gap:16px;grid-template-columns:1.15fr 1fr}
 /* slim stats strip: one row, no big cards */
-.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:0}
 .sv{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;border:1px solid var(--border);background:var(--panel);box-shadow:var(--shadow);text-align:left;font:inherit;color:var(--text)}
 .has-scene .sv{background:var(--glass);border-color:var(--glass-border);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
@@ -410,7 +410,8 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
 .sv .v{font-family:var(--display);font-size:22px;font-weight:600;line-height:1.1}
 .sv .v .muted{font-size:14px}
 .sv .l{font-size:12px;color:var(--muted);margin-top:1px}
-.hero-actions{gap:8px;flex-wrap:wrap}.hero-actions .quick{flex:1 1 420px}
+.hero-actions{flex-direction:column;align-items:stretch;gap:16px}.hero-actions .quick{max-width:none;width:100%}
+.hero-btns{gap:12px}
 .chart.mini .c span{font-size:10.5px}
 .agenda{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .agenda li{display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:12px}
@@ -495,7 +496,8 @@ button.sv{cursor:pointer}button.sv:hover{border-color:var(--border-strong)}
   .clock{display:none}
   .hero .grow{flex:none;width:100%;min-width:0}
   .hero .say{max-width:100%;text-align:left}
-  .hero-actions .quick{flex:1 1 100%;max-width:100%;flex-wrap:wrap;padding:6px}
+  .hero-actions .quick{max-width:100%;flex-wrap:wrap;padding:8px}
+  .hero-btns{justify-content:center}
   .quick input{flex:1 1 calc(100% - 40px)}
   .quick .btn{flex:1 1 100%}
   .quick select{flex:1 1 40%;max-width:none}

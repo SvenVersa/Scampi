@@ -119,9 +119,11 @@ function vDashboard() {
         ${S.subjects.length ? `<select name="subjectId" aria-label="Subject">${subjOptions(UI.taskSubject || S.subjects[0].id)}</select>` : ''}
         <button class="btn sm">Add</button>
       </form>
-      ${P.running ? `<button class="btn" data-action="tab" data-tab="focus">${ic('timer', 15)} <b id="dashTime" style="font-variant-numeric:tabular-nums">${mmss(P.left)}</b> · ${MODE_LABEL[P.mode].toLowerCase()}</button>`
+      <div class="row hero-btns">
+        ${P.running ? `<button class="btn" data-action="tab" data-tab="focus">${ic('timer', 15)} <b id="dashTime" style="font-variant-numeric:tabular-nums">${mmss(P.left)}</b> · ${MODE_LABEL[P.mode].toLowerCase()}</button>`
         : `<button class="btn primary" data-action="dashFocus">${ic('play', 15)} Start ${S.settings.pomo.focus}-min focus</button>`}
-      ${mascotOn() ? `<button class="btn sm" data-action="toggleChat">${ic('chat', 15)} Talk</button>` : ''}
+      ${mascotOn() ? `<button class="btn" data-action="toggleChat">${ic('chat', 15)} Talk to ${esc(mascotName())}</button>` : ''}
+</div>
 </div></div>
   </div>
   <div class="strip fade">
