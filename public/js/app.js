@@ -14,7 +14,8 @@ function render() {
   tick();
 }
 function commit(regen) { if (regen) generatePlan(); save(); render(); }
-function go(tab) { UI.tab = tab; try { sessionStorage.setItem('studyflow.tab', tab); } catch (e) {} UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = UI.editClass = ''; render(); window.scrollTo(0, 0); }
+function go(tab) { UI.tab = tab; try { sessionStorage.setItem('studyflow.tab', tab); } catch (e) {} UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = UI.editClass = '';
+  if (UI.review && !UI.review.queue.length) UI.review = null; /* a finished review summary doesn't hang around */ render(); window.scrollTo(0, 0); }
 /* Toasts: hidden during Do Not Disturb unless important (errors, confirmations of what you just did). */
 function toast(msg, opts = {}) {
   if (isDND() && !opts.important && !opts.undo) return;
@@ -31,6 +32,13 @@ function applyAppearance() {
 /* Classes sharing a name, time and subject are one entry that repeats on several days */
 const classGroupOf = id => { const c = S.classes.find(x => x.id === id); return c ? S.classes.filter(x => x.label === c.label && x.start === c.start && x.end === c.end && x.subjectId === c.subjectId) : []; };
 const classClash = (days, start, end, ignore) => days.filter(day => S.classes.some(c => !ignore.has(c.id) && +c.day === day && toMin(start) < toMin(c.end) && toMin(end) > toMin(c.start)));
+/* Focus minutes already done in the current round are logged (1 min or more) before the timer is reset, skipped or switched, so no work is lost. */
+function bankFocus(quiet) {
+  if (P.mode !== 'focus') return;
+  if (P.running) P.left = Math.ceil((P.endAt - Date.now()) / 1000);
+  const sec = P.total - P.left;
+  if (sec >= 60) { logFocus(sec); if (!quiet) toast(`Logged ${fmtMin(sec / 60)} of focus`); }
+}
 const err = msg => toast(msg, { important: true });
 const settingsChange = fn => el => { fn(el); save(); render(); };
 
@@ -45,7 +53,7 @@ const A = {
   editSubject: el => { UI.editSubject = el.dataset.id; render(); },
   editCard: el => { UI.editCard = el.dataset.id; render(); },
   editGrade: el => { UI.editGrade = el.dataset.id; render(); },
-  cancelEdit: () => { UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = ''; render(); },
+  cancelEdit: () => { UI.editTask = UI.editSubject = UI.editCard = UI.editGrade = UI.editClass = ''; render(); },
   cancelGradeEdit: () => { UI.editGrade = ''; render(); },
   undo: () => undo(),
   delSubject: el => {
@@ -76,6 +84,7 @@ const A = {
     render();
   },
   dashResume: () => { startTimer(); render(); },
+  delQuote: el => { S.quotes = S.quotes.filter(q => q.id !== el.dataset.id); UI.quoteOffset = 0; commit(); toast('Quote removed'); },
   nextQuote: () => { UI.quoteOffset = (UI.quoteOffset || 0) + 1; render(); },
   print: () => window.print(),
   focusTask: el => { if (!P.running || P.mode !== 'focus') pomoSet('focus'); P.taskId = el.dataset.id; persistTimer(); BUDDY.open = false; go('focus'); },
@@ -84,22 +93,21 @@ const A = {
     say('15 minutes. I’ll be right here!', 3000); pomoSet('focus'); startTimer(); BUDDY.open = false; go('focus');
   },
   pStart: () => { startTimer(); render(); },
-  pPause: () => { pauseTimer(); render(); },
+  pPause: () => { pauseTimer(); if (S.settings.dnd.byFocus) setDND(false); render(); },   // pausing ends the auto Do Not Disturb; resuming turns it back on
   pReset: () => {
-    if (P.mode === 'focus') { if (P.running) P.left = Math.ceil((P.endAt - Date.now()) / 1000); const sec = P.total - P.left; if (sec >= 60) { logFocus(sec); toast(`Logged ${fmtMin(sec / 60)} of focus`); } }
+    bankFocus();
     if (S.settings.dnd.byFocus) setDND(false);
     pomoSet(P.mode); render();
   },
   pSkip: () => {
     if (P.mode === 'focus') {
-      if (P.running) P.left = Math.ceil((P.endAt - Date.now()) / 1000);
-      const sec = P.total - P.left; if (sec >= 60) logFocus(sec);
+      bankFocus(true);
       P.cycle++; if (S.settings.dnd.byFocus) setDND(false);
       pomoSet(P.cycle % S.settings.pomo.every === 0 ? 'long' : 'short');
     } else pomoSet('focus');
     render();
   },
-  pMode: el => { if (S.settings.dnd.byFocus) setDND(false); pomoSet(el.dataset.mode); render(); },
+  pMode: el => { if (el.dataset.mode === P.mode) return; bankFocus(); if (S.settings.dnd.byFocus) setDND(false); pomoSet(el.dataset.mode); render(); },
   clearPreset: () => { P.preset = null; if (!P.running) pomoSet(P.mode); persistTimer(); render(); },
   openRush: () => { go('arcade'); startCoffeeRush(); },
   startRush: () => startCoffeeRush(),
@@ -127,9 +135,15 @@ const A = {
   pasteExample: () => { UI.paste.text = EXAMPLE_NOTES; UI.paste.items = null; render(); },
   parse: () => { if (!UI.paste.text.trim()) return err('Paste some notes first'); UI.paste.items = parseNotes(UI.paste.text).map(i => ({ ...i, on: true })); render(); },
   savePaste: () => {
-    const items = UI.paste.items.filter(i => i.on && i.front.trim() && i.back.trim());
+    const key = (sid, f, b) => [sid, f.trim().toLowerCase(), b.trim().toLowerCase()].join('|');
+    const have = new Set(S.cards.map(c => key(c.subjectId, c.front, c.back)));
+    const all = UI.paste.items.filter(i => i.on && i.front.trim() && i.back.trim());
+    const items = all.filter(i => { const k = key(UI.paste.subjectId, i.front, i.back); if (have.has(k)) return false; have.add(k); return true; });
+    const skipped = all.length - items.length;
     items.forEach(i => S.cards.push({ id: uid(), subjectId: UI.paste.subjectId, front: i.front.trim(), back: i.back.trim(), box: 1, due: today() }));
-    UI.cardSubject = UI.paste.subjectId; UI.paste = null; commit(); say(`${plural(items.length, 'new card')}! Let’s review them today.`);
+    UI.cardSubject = UI.paste.subjectId; UI.paste = null; commit();
+    if (!items.length) return err(`Those cards are already in this subject (${plural(skipped, 'duplicate')} skipped).`);
+    say(`${plural(items.length, 'new card')}! Let’s review them today.${skipped ? ` (${plural(skipped, 'duplicate')} skipped.)` : ''}`);
   },
   cancelPaste: () => { UI.paste = null; render(); },
   applyReco: () => {
@@ -163,6 +177,7 @@ const A = {
   reset: () => {
     if (!confirm('Delete ALL your StudyFlow data? This cannot be undone.')) return;
     const keep = S.settings; S = DEFAULT(); S.settings = { ...S.settings, theme: keep.theme, mascot: keep.mascot, music: keep.music };
+    UI.review = UI.paste = null; P.cycle = 0; try { localStorage.removeItem('studyflow.coffeeRush.best'); } catch (e) {} Game.bestScore = Game.score = Game.bestStreak = Game.ordersDone = 0;
     P.taskId = ''; P.preset = null; pomoSet('focus'); BUDDY.msgs = []; commit(true); go('dashboard'); toast('All data cleared', { important: true });
   }
 };
@@ -218,8 +233,8 @@ const F = {
     const text = (d.text || '').trim();
     if (!text) return;
     if (!Array.isArray(S.quotes)) S.quotes = [];
-    S.quotes.push({ id: uid(), text, author: mascotName() });
-    UI.quoteOffset = STUDY_QUOTES.length + S.quotes.length - 1;
+    S.quotes.push({ id: uid(), text, author: 'You' });
+    UI.quoteOffset = quoteOffsetFor(STUDY_QUOTES.length + S.quotes.length - 1);   // so the quote you just saved is the one on screen
     commit();
     toast('Added your study quote');
   },
@@ -325,7 +340,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (UI.musicOpen || UI.dndOpen) { UI.musicOpen = UI.dndOpen = false; renderTopbar(); }
     else if (BUDDY.open) A.closeChat();
-    else if (UI.editTask || UI.editSubject || UI.editCard || UI.editGrade) A.cancelEdit();
+    else if (UI.editTask || UI.editSubject || UI.editCard || UI.editGrade || UI.editClass) A.cancelEdit();
   }
   if (UI.tab !== 'cards' || !UI.review || !UI.review.queue.length || isTyping(e.target)) return;
   if (e.code === 'Space') { e.preventDefault(); A.flip(); }
@@ -337,7 +352,7 @@ $('#importFile').addEventListener('change', e => {
   r.onload = () => {
     try {
       const d = JSON.parse(r.result); if (!Array.isArray(d.subjects) || !Array.isArray(d.tasks)) throw new Error('bad file');
-      S = merge(d); applyAppearance(); generatePlan(); save(); go('dashboard'); toast('Backup imported', { important: true });
+      S = merge(d); UI.review = UI.paste = null; applyAppearance(); generatePlan(); save(); go('dashboard'); toast('Backup imported', { important: true });
     } catch (x) { err('That file is not a valid StudyFlow backup'); }
   };
   r.readAsText(file); e.target.value = '';

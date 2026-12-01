@@ -89,11 +89,12 @@ function parseNotes(text) {
     }
     if (hit) continue;
     const c = L.match(/^([^:]{1,80}):(?!\d|\/\/)\s*(.+)$/);                              // term: definition (not times like 8:30)
-    if (c && !/^https?$/i.test(c[1])) { out.push({ front: c[1].trim(), back: c[2].trim(), how: 'term / definition' }); continue; }
+    if (c && !/^(https?|note|tip|remember|reminder|todo|example|e\.?g|warning|important|hint|ps)$/i.test(c[1].trim())) { out.push({ front: c[1].trim(), back: c[2].trim(), how: 'term / definition' }); continue; }
     for (const s0 of (L.match(/[^.!?]+[.!?]?/g) || [L])) {                        // "X is Y." sentences
       const s = s0.trim();
       const m = s.match(/^(.{2,60}?)\s+(is called|are called|refers to|means|is|are|was|were)\s+(.{3,})$/i);
       if (!m) continue;
+      if (/^(this|that|these|those|it|i|we|you|they|he|she|there|here|which|what|who|so|but|and)\b/i.test(m[1]) || m[1].trim().split(/\s+/).length > 6) continue;   // "This is…", "I think it is…" are not terms
       const term = m[1].replace(/^(The|A|An)\s/, w => w.toLowerCase()), v = m[2].toLowerCase(), plural = /^(are|were|are called)$/.test(v);
       let front;
       if (v.includes('called')) front = `What ${plural ? 'are' : 'is'} ${term} called?`;
@@ -131,7 +132,7 @@ function recommend(type, days, focus, work = 0) {
   if (heavy && focus !== 'short') r.pomo = { focus: Math.max(r.pomo.focus, 50), short: 10 };
   // 3) Why each one is recommended, using the numbers
   const left = work ? ` About ${fmtMin(work)} of work is left.` : '';
-  const when = days === null ? 'with no deadline set' : days <= 0 ? 'with the deadline today' : `with ${plural(days, 'day')} left`;
+  const when = days === null ? 'with no deadline set' : days < 0 ? `with the deadline ${plural(-days, 'day')} overdue` : days === 0 ? 'with the deadline today' : `with ${plural(days, 'day')} left`;
   r.reasons = {
     spaced: days !== null && days < 3 ? 'Too little time for long gaps, so only the 1-day box helps.'
       : `${days === null ? 'No deadline yet, so' : `${plural(days, 'day')} is enough for`} the 1-3-7-day gaps to lock cards into long-term memory.`,
@@ -144,6 +145,7 @@ function recommend(type, days, focus, work = 0) {
       : 'Mixing problem types trains you to pick the right method, as in the real exam.'
   };
   if (days === null) r.tip = 'No deadline yet for this subject. Add a task with a deadline to get a sharper plan.';
+  else if (days < 0) r.tip = `This is ${plural(-days, 'day')} overdue. Pick the smallest piece you can finish today and do one focus block on it now. ${type === 'problem' ? 'Solve the easiest problems first to get moving' : 'Start with active recall on what you already know'}.`;
   else if (heavy) r.tip = `${days <= 0 ? 'Deadline is today' : plural(days, 'day') + ' left'} but about ${fmtMin(work)} of work remains, more than ${fmtMin(capacity)} of study capacity. Start with the highest-value topics and raise your max study hours per day.`;
   else if (days <= 2) r.tip = `Deadline ${days <= 0 ? 'is today' : 'in ' + plural(days, 'day')}: don’t re-read everything. ${type === 'problem' ? 'Redo the problems you got wrong, under time' : 'Do active recall on what you miss most (Box 1–2 cards)'}, and get enough sleep.`;
   else if (days <= 7) r.tip = `${days} days left: study a little every day. ${type === 'problem' ? 'Solve a few mixed problems daily' : 'Clear your due flashcards daily'} and do at least one focus block for this subject.`;
@@ -182,14 +184,18 @@ const STUDY_QUOTES = [
   { text: 'One solved problem at a time—momentum comes after you begin, not before.', author: 'Scampi' }
 ];
 
-function dailyQuoteIndex(offset = 0) {
+const quotePoolSize = () => STUDY_QUOTES.length + (Array.isArray(S?.quotes) ? S.quotes.length : 0);
+function quoteSeed() {
   const parts = today().split('-').map(Number);
-  const seed = (parts[0] || 2026) * 372 + (parts[1] || 1) * 31 + (parts[2] || 1);
-  const custom = Array.isArray(S?.quotes) ? S.quotes : [];
-  const poolSize = STUDY_QUOTES.length + custom.length;
-  if (!poolSize) return 0;
-  return (((seed + offset) % poolSize) + poolSize) % poolSize;
+  return (parts[0] || 2026) * 372 + (parts[1] || 1) * 31 + (parts[2] || 1);
 }
+function dailyQuoteIndex(offset = 0) {
+  const poolSize = quotePoolSize();
+  if (!poolSize) return 0;
+  return (((quoteSeed() + offset) % poolSize) + poolSize) % poolSize;
+}
+/* The offset that makes pool item `i` the one on screen today */
+const quoteOffsetFor = i => { const n = quotePoolSize(); return (((i - quoteSeed()) % n) + n) % n; };
 
 function currentQuote(offset = 0) {
   const custom = Array.isArray(S?.quotes) ? S.quotes : [];

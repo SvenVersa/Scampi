@@ -11,6 +11,7 @@ const MENU_ITEMS = [
   { id: 'cookie', label: 'Choco Cookie', emoji: '🍪' }
 ];
 
+const ARCADE_XP_CAP = 30;   // XP the arcade can give per day
 const Game = {
   active: false,
   secondsLeft: 60,
@@ -80,15 +81,14 @@ function finishCoffeeRush() {
     Game.bestScore = Game.score;
     try { localStorage.setItem('studyflow.coffeeRush.best', String(Game.bestScore)); } catch (e) {}
   }
-  const earnedXp = Math.max(10, Math.round(Game.score / 2));
-  if (typeof S !== 'undefined') {
-    S.xpBank = (S.xpBank || 0) + earnedXp;
-    save();
-  }
-  toast(`Coffee Rush finished! +${earnedXp} XP`, { important: true });
-  if (typeof say === 'function') {
-    say(`Order's up! You scored ${Game.score} pts and earned +${earnedXp} XP.`, 3500);
-  }
+  // Arcade XP is for real play: nothing for a zero-score round, and at most ARCADE_XP_CAP a day, so it can't outpace studying.
+  if (!S.arcade || S.arcade.date !== today()) S.arcade = { date: today(), xp: 0 };
+  const earnedXp = Math.max(0, Math.min(Math.round(Game.score / 2), ARCADE_XP_CAP - S.arcade.xp));
+  S.arcade.xp += earnedXp; S.xpBank = (S.xpBank || 0) + earnedXp; save();
+  const capped = S.arcade.xp >= ARCADE_XP_CAP;
+  const msg = earnedXp ? `+${earnedXp} XP${capped ? ` (daily arcade limit of ${ARCADE_XP_CAP} reached)` : ''}` : Game.score ? `no XP: the daily arcade limit of ${ARCADE_XP_CAP} is used up` : 'score some points to earn XP';
+  toast(`Coffee Rush finished! ${msg}`, { important: true });
+  say(`Order's up! You scored ${Game.score} pts: ${msg}.`, 3500);
   if (UI.tab === 'arcade') render();
 }
 

@@ -481,8 +481,8 @@ function vCards() {
   const size = S.settings.cards.sessionSize, n = size ? Math.min(size, due.length) : due.length;
   const boxInfo = ['New / missed', 'Back in 1 day', 'Back in 3 days', 'Back in 7 days', 'Mastered'];
   const row = c => UI.editCard === c.id
-    ? `<tr><td colspan="5"><form data-form="editCard" data-id="${c.id}" class="row"><input name="front" value="${esc(c.front)}" required class="grow"><input name="back" value="${esc(c.back)}" required class="grow"><select name="subjectId">${subjOptions(c.subjectId, 'No subject')}</select><button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancelEdit">Cancel</button></form></td></tr>`
-    : `<tr><td class="t">${esc(c.front)}</td><td class="muted">${esc(c.back)}</td><td><span class="dot" style="background:${BOX_COLORS[c.box - 1]};margin-right:6px"></span>${c.box}</td><td>${c.due <= today() ? '<span class="badge orange">Due</span>' : esc(parseYmd(c.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</td>
+    ? `<tr><td colspan="6"><form data-form="editCard" data-id="${c.id}" class="row"><input name="front" value="${esc(c.front)}" required class="grow"><input name="back" value="${esc(c.back)}" required class="grow"><select name="subjectId">${subjOptions(c.subjectId, 'No subject')}</select><button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancelEdit">Cancel</button></form></td></tr>`
+    : `<tr><td class="t">${esc(c.front)}</td><td class="muted">${esc(c.back)}</td><td class="small">${(subj(c.subjectId) || {}).name ? `<span class="dot" style="background:${subj(c.subjectId).color};margin-right:5px"></span>${esc(subj(c.subjectId).name)}` : '<span class="muted">None</span>'}</td><td><span class="dot" style="background:${BOX_COLORS[c.box - 1]};margin-right:6px"></span>${c.box}</td><td>${c.due <= today() ? '<span class="badge orange">Due</span>' : esc(parseYmd(c.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</td>
       <td style="white-space:nowrap;text-align:right"><button class="btn icon" data-action="editCard" data-id="${c.id}" title="Edit">${ic('edit', 15)}</button><button class="btn icon del" data-action="delCard" data-id="${c.id}" title="Delete">${ic('x', 15)}</button></td></tr>`;
   return header('Study', 'Flashcards', 'Spaced repetition with the Leitner system. When you get a card right, it moves up a box and comes back later (after 1, 3, 7, 14, then 30 days). When you miss it, it drops back to Box 1 and you see it again today.') + `
   <div class="row fade" style="margin-bottom:18px"><select data-change="cardSubject" aria-label="Filter by subject">${subjOptions(sid, 'All subjects')}</select>
@@ -494,17 +494,18 @@ function vCards() {
       <input name="back" placeholder="Back (answer or definition)" class="grow" required maxlength="500">
       <select name="subjectId">${subjOptions(sid, 'No subject')}</select><button class="btn primary">${ic('plus', 16, 2.4)} Add</button></form></div>
   <div class="card mt fade"><details ${cards.length && cards.length <= 12 || UI.editCard ? 'open' : ''}><summary>All cards (${cards.length})</summary>
-    ${cards.length ? `<table class="mt"><tr><th>Front</th><th>Back</th><th>Box</th><th>Next review</th><th></th></tr>${cards.map(row).join('')}</table>` : '<p class="muted">No cards yet. Add one above, or paste your notes.</p>'}</details></div>`;
+    ${cards.length ? `<table class="mt"><tr><th>Front</th><th>Back</th><th>Subject</th><th>Box</th><th>Next review</th><th></th></tr>${cards.map(row).join('')}</table>` : '<p class="muted">No cards yet. Add one above, or paste your notes.</p>'}</details></div>`;
 }
 function vReview() {
   const R = UI.review;
-  if (!R.queue.length) { const pctR = Math.round(R.correct / R.total * 100); return `
+  R.queue = R.queue.filter(id => S.cards.some(c => c.id === id));   // cards that no longer exist (reset, import) are dropped
+  if (!R.queue.length) { const pctR = R.total ? Math.round(R.correct / R.total * 100) : 0; return `
     <div class="card center fade" style="max-width:560px;margin:30px auto;padding:34px">
       ${mascotOn() ? `<div class="bob" style="display:inline-block">${shrimpSVG('excited', stage(), 130)}</div>` : `<div class="itile" style="margin:auto;width:64px;height:64px">${ic('trophy', 30)}</div>`}
       <h1 style="margin-top:12px">Encore!</h1>
       <p style="font-size:17px;margin:6px 0">You reviewed <b>${plural(R.total, 'card')}</b>, and got <b>${R.correct}</b> right on the first try.</p>
       <div class="bar thick" style="margin:16px 0"><i style="width:${pctR}%"></i></div>
-      <p class="muted small">Cards you missed are back in Box 1. Cards you got right will come back later. +${R.reviews * 2} XP</p>
+      <p class="muted small">Cards you missed came back until you got them right. Every card returns on its own schedule. +${R.reviews * 2} XP</p>
       <button class="btn primary lg" data-action="endReview">Back to flashcards</button></div>`; }
   const c = S.cards.find(x => x.id === R.queue[0]), s = subj(c.subjectId), doneN = R.total - new Set(R.queue).size;
   return `
@@ -555,7 +556,7 @@ function motivationCard() {
       </div>
     </div>
     <blockquote style="margin:6px 0;font-family:var(--display);font-style:italic;font-size:19px">“${esc(q.text)}”</blockquote>
-    <div class="small muted">— ${esc(q.author || mascotName())}</div>
+    <div class="small muted">— ${esc(q.author || mascotName())}${q.id ? ` · <a href="#" data-action="delQuote" data-id="${q.id}">Delete this quote</a>` : ''}</div>
     <form data-form="addQuote" class="row mt" style="gap:8px">
       <input name="text" placeholder="Add your own study quote or exam reminder…" required maxlength="160" class="grow" aria-label="Custom study quote">
       <button class="btn sm">${ic('plus', 14, 2.4)} Save quote</button>
@@ -566,7 +567,7 @@ function recoContext() {
   const s = subj(UI.recoSubject) || S.subjects[0] || null;
   const type = s ? s.type : UI.recoType;
   const pend = s ? pendingTasks().filter(t => t.subjectId === s.id) : [];
-  const taskDays = pend.length ? Math.max(0, daysBetween(today(), pend[0].deadline)) : null;
+  const taskDays = pend.length ? daysBetween(today(), pend[0].deadline) : null;   // negative = overdue
   const examDays = s && s.exam && daysBetween(today(), s.exam) >= 0 ? daysBetween(today(), s.exam) : null;   // the exam date counts too
   const days = taskDays === null ? examDays : examDays === null ? taskDays : Math.min(taskDays, examDays);
   const viaExam = examDays !== null && days === examDays;
@@ -584,7 +585,7 @@ function vMethods() {
     <label class="f grow">Your attention span<select data-change="recoFocus">${[['short', 'Short: I get distracted easily'], ['normal', 'Normal'], ['long', 'Long: I can focus for a while']].map(([k, v]) => `<option value="${k}" ${k === UI.recoFocus ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
   </div></div>
   <div class="card mt fade">
-    <div class="row between"><h2 style="margin:0">Your plan for ${s ? esc(s.name) : TYPE_LABEL[type]}</h2><span class="badge">${TYPE_LABEL[type]}${days !== null ? ` · ${viaExam ? 'exam' : 'deadline'} in ${plural(days, 'day')}` : ''}</span></div>
+    <div class="row between"><h2 style="margin:0">Your plan for ${s ? esc(s.name) : TYPE_LABEL[type]}</h2><span class="badge">${TYPE_LABEL[type]}${days !== null ? ` · ${viaExam ? 'exam' : 'deadline'} ${days < 0 ? plural(-days, 'day') + ' overdue' : days === 0 ? 'today' : 'in ' + plural(days, 'day')}` : ''}</span></div>
     <div class="grid g3 mt">${plan.methods.map(k => { const m = METHODS[k]; return `<div class="mcard">${mtile(k)}<div class="t" style="margin-top:10px">${m.name}</div><div class="small muted" style="margin-top:4px">${k === 'pomodoro' ? `Use ${plan.pomo.focus}-minute focus blocks with ${plan.pomo.short}-minute breaks.` : m.what}</div><div class="small" style="margin-top:6px"><b>Why:</b> ${esc(plan.reasons[k] || m.why)}</div></div>`; }).join('')}</div>
     <div class="tip">${ic('bulb', 18)}<span>${esc(plan.tip)}</span></div>
     ${remaining ? `<p style="margin:0 0 16px">You have about <b>${fmtMin(remaining)}</b> of work left in this subject, which is roughly <b>${plural(Math.ceil(remaining / plan.pomo.focus), 'focus session')}</b> of ${plan.pomo.focus} minutes.</p>` : ''}

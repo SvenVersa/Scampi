@@ -18,7 +18,7 @@ const DEFAULT = () => ({
     music: { volume: 0.5, track: 'youtube', yt: 'https://youtu.be/ZM5Zl7SXDco' },
     dnd: { on: false, until: 0, auto: false, chime: true, byFocus: false }
   },
-  subjects: [], tasks: [], classes: [], grades: [], quotes: [], plan: null, cards: [], sessions: [], reviews: {}, lvl: 0, scratch: '', xpBank: 0
+  subjects: [], tasks: [], classes: [], grades: [], quotes: [], plan: null, cards: [], sessions: [], reviews: {}, lvl: 0, scratch: '', xpBank: 0, arcade: { date: '', xp: 0 }
 });
 let S; // the whole app state
 
@@ -51,6 +51,12 @@ function merge(obj) {
   // so a broken or hand-edited backup can't inject markup into the page.
   const safeId = id => typeof id === 'string' && /^[\w-]+$/.test(id);
   for (const k of ['subjects', 'tasks', 'classes', 'grades', 'cards']) o[k] = o[k].filter(x => x && safeId(x.id));
+  o.cards.forEach(c => {   // older or hand-edited saves: every card needs a box 1-5 and a due date, or it would never come up for review
+    c.box = Math.min(5, Math.max(1, Math.round(+c.box) || 1));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.due || '')) c.due = today();
+    c.front = String(c.front ?? ''); c.back = String(c.back ?? ''); if (typeof c.subjectId !== 'string') c.subjectId = '';
+  });
+  if (!o.arcade || typeof o.arcade !== 'object') o.arcade = { date: '', xp: 0 };
   o.tasks.forEach(t => { t.steps = t.steps.filter(st => st && safeId(st.id)); });
   o.subjects.forEach(s => { if (!/^#[0-9a-f]{6}$/i.test(s.color)) s.color = PALETTE[0]; if (!TYPE_LABEL[s.type]) s.type = 'reading'; });
   return o;
